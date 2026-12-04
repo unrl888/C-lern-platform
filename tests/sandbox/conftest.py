@@ -130,7 +130,13 @@ class CRunner:
 
     @staticmethod
     def source(name: str) -> str:
-        return (PROGRAMS / name).read_text(encoding="utf-8")
+        path = PROGRAMS / name
+        if not path.exists():
+            # Programs that attack the tools reading them (`#include "/dev/zero"`, an
+            # include bomb) are stored as `<name>.txt`: as `.c` files they make an
+            # editor's C indexer eat all the memory of the developer's machine.
+            path = PROGRAMS / f"{name}.txt"
+        return path.read_text(encoding="utf-8")
 
     def job(
         self,
