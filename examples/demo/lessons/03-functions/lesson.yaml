@@ -1,0 +1,8 @@
+title: Функции и рекурсия
+summary: |
+  Объявление и определение функций, параметры и возвращаемое значение, прототипы.
+  Рекурсия: функция, которая вызывает саму себя.
+introduces:
+  concepts: [functions, parameters, return-values, recursion]
+  # user_function — функции, кроме main; recursion — рекурсивные вызовы.
+  constructs: [user_function, recursion]

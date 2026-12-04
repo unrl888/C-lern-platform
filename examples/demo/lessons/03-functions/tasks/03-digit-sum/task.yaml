@@ -1,0 +1,18 @@
+title: Сумма цифр
+type: function
+difficulty: 2
+concepts: [functions, parameters, return-values, loops]
+# Ученик пишет только функцию (solution.c — эталон этой части).
+# harness.c содержит main: объявляет прототип и подключает решение через #include "solution.c".
+function: digit_sum
+tests:
+  - name: пример
+    stdin: "123\n"
+    visible: true
+  - name: ноль
+    stdin: "0\n"
+  - stdin: "7\n10\n99\n"
+  - stdin: "1000000000\n999999999\n"
+hints:
+  - Последняя цифра числа n — это n % 10, а n / 10 отбрасывает её.
+  - Повторяйте, пока n больше нуля, и складывайте отброшенные цифры.

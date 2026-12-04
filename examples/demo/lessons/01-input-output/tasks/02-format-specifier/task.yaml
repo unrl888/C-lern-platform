@@ -1,0 +1,16 @@
+title: Спецификатор для int
+type: choice
+difficulty: 1
+concepts: [output]
+# Ровно один вариант с correct: true; у остальных correct можно не писать.
+# Текст, начинающийся с % или `, в YAML нужно брать в кавычки.
+options:
+  - text: "`%d`"
+    correct: true
+    explain: "`%d` печатает значение типа `int` в десятичной записи."
+  - text: "`%f`"
+    explain: "`%f` ждёт `double`; передать ему `int` — неопределённое поведение."
+  - text: "`%c`"
+    explain: "`%c` печатает один символ."
+  - text: "`%s`"
+    explain: "`%s` печатает строку."

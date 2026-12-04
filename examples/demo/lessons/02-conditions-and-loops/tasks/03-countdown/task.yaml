@@ -1,0 +1,17 @@
+title: Обратный отсчёт
+type: parsons
+difficulty: 1
+concepts: [loops]
+# Блоки — непустые строки solution.c; distractors подмешиваются как лишние строки.
+distractors:
+  - "n++;"
+  - "while (n >= 0) {"
+tests:
+  - stdin: "3\n"
+    visible: true
+  - stdin: "1\n"
+  - stdin: "0\n"
+  - stdin: "10\n"
+hints:
+  - Сначала прочитайте n, потом выводите числа, пока n больше нуля.
+  - Не забудьте уменьшать n в теле цикла, иначе цикл никогда не закончится.

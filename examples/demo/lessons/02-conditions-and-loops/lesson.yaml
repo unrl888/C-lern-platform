@@ -1,0 +1,9 @@
+title: Условия и циклы
+summary: |
+  if и else, операторы сравнения и логические операторы, циклы while и for,
+  инкремент и составное присваивание, накопление суммы и поиск максимума.
+introduces:
+  concepts: [conditions, comparison, logical-operators, loops, accumulators]
+  # Группа вводит все свои конструкции: loop — это for, while и do_while,
+  # comparison — шесть операторов сравнения и так далее.
+  constructs: [if, comparison, logical, loop, inc_dec, compound_assign]
