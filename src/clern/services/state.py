@@ -1,0 +1,100 @@
+"""`TaskState`: where the user stands on a task, and how outcomes change it."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from clern.db import models as db
+from clern.judge.verdicts import Verdict
+
+type TaskStatus = Literal["untouched", "attempted", "solved"]
+
+
+def task_status(state: db.TaskState | None) -> TaskStatus:
+    """`solved` after a first `OK`, `attempted` after any submission or answer."""
+    if state is None:
+        return "untouched"
+    if state.solved_at is not None:
+        return "solved"
+    return "attempted" if state.attempts > 0 else "untouched"
+
+
+async def database_now(session: AsyncSession) -> datetime:
+    """The transaction's timestamp, the same clock as every server-side default."""
+    now = await session.scalar(select(func.now()))
+    if not isinstance(now, datetime):
+        raise TypeError(f"now() returned {now!r}")
+    return now
+
+
+async def read_state(session: AsyncSession, task_id: int) -> db.TaskState | None:
+    return await session.scalar(
+        select(db.TaskState)
+        .where(db.TaskState.task_id == task_id)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_state(session: AsyncSession, task_id: int) -> db.TaskState:
+    """The task's state row, created if missing and locked until the end of the transaction.
+    Every change of a state goes through this lock, so attempts are numbered without gaps
+    or duplicates."""
+    await session.execute(
+        insert(db.TaskState)
+        .values(task_id=task_id)
+        .on_conflict_do_nothing(index_elements=[db.TaskState.task_id])
+    )
+    state = await session.scalar(
+        select(db.TaskState)
+        .where(db.TaskState.task_id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    assert state is not None
+    return state
+
+
+@dataclass(frozen=True)
+class OutcomeChange:
+    first_solve: bool
+    """This submission solved the task for the first time."""
+    best: bool
+    """This submission became `best_submission_id`."""
+
+
+async def apply_outcome(
+    session: AsyncSession, state: db.TaskState, submission: db.Submission, finished_at: datetime
+) -> OutcomeChange:
+    """Update a locked `state` for a finished `submission` (a `submit` or an `answer`).
+
+    - the first `OK` sets `solved_at` and `solved_attempt` (should an earlier attempt finish
+      `OK` later, `solved_attempt` moves to it);
+    - `best_submission_id` is the `OK` submission with the fewest instructions; a submission
+      without a count never replaces one, and among equals the earlier one stays.
+    """
+    if submission.verdict != Verdict.OK:
+        return OutcomeChange(first_solve=False, best=False)
+
+    first_solve = state.solved_at is None
+    if state.solved_at is None or finished_at < state.solved_at:
+        state.solved_at = finished_at
+    if submission.attempt is not None and (
+        state.solved_attempt is None or submission.attempt < state.solved_attempt
+    ):
+        state.solved_attempt = submission.attempt
+
+    best = False
+    if state.best_submission_id is None:
+        best = True
+    elif submission.instructions is not None:
+        current = await session.scalar(
+            select(db.Submission.instructions).where(db.Submission.id == state.best_submission_id)
+        )
+        best = current is None or submission.instructions < current
+    if best:
+        state.best_submission_id = submission.id
+    return OutcomeChange(first_solve=first_solve, best=best)

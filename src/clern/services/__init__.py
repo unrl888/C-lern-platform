@@ -1,0 +1,80 @@
+"""The application layer: user-level operations over the database.
+
+Every operation takes an `AsyncSession` that is not in a transaction, runs in one
+transaction of its own and returns structured data (pydantic models); wording is the UI's
+job. Operations that the user performs write an event (`clern.services.events`).
+
+Nothing here runs or compiles code and nothing here imports the sandbox: code is queued
+and judged by the runner (`clern.runner`), a separate process.
+"""
+
+from clern.services.actions import (
+    CodeInput,
+    HintsView,
+    RunInput,
+    SolutionView,
+    answer,
+    reveal_hint,
+    reveal_solution,
+    run_custom,
+    submit,
+)
+from clern.services.catalog import (
+    CourseOutline,
+    CourseSummary,
+    LessonOutline,
+    TaskSummary,
+    course_outline,
+    get_submission,
+    list_courses,
+    open_task,
+    task_history,
+    task_view,
+    wait_for_submission,
+)
+from clern.services.errors import (
+    Conflict,
+    InputTooLarge,
+    InvalidInput,
+    NotFound,
+    QueueFull,
+    ServiceError,
+)
+from clern.services.events import EventKind
+from clern.services.listen import CompletionWatcher
+from clern.services.results import SubmissionSummary, SubmissionView
+from clern.services.views import TaskView
+
+__all__ = [
+    "CodeInput",
+    "CompletionWatcher",
+    "Conflict",
+    "CourseOutline",
+    "CourseSummary",
+    "EventKind",
+    "HintsView",
+    "InputTooLarge",
+    "InvalidInput",
+    "LessonOutline",
+    "NotFound",
+    "QueueFull",
+    "RunInput",
+    "ServiceError",
+    "SolutionView",
+    "SubmissionSummary",
+    "SubmissionView",
+    "TaskSummary",
+    "TaskView",
+    "answer",
+    "course_outline",
+    "get_submission",
+    "list_courses",
+    "open_task",
+    "reveal_hint",
+    "reveal_solution",
+    "run_custom",
+    "submit",
+    "task_history",
+    "task_view",
+    "wait_for_submission",
+]
