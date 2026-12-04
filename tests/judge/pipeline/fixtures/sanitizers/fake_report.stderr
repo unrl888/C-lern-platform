@@ -1,0 +1,2 @@
+==1==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1
+solution.c:1:1: runtime error: signed integer overflow: fake

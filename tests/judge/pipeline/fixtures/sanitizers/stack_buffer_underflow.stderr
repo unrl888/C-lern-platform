@@ -1,0 +1,49 @@
+=================================================================
+==20==ERROR: AddressSanitizer: stack-buffer-underflow on address 0xffffcb17cecc at pc 0xaaaadfb15d5c bp 0xffffcb17ce50 sp 0xffffcb17ce68
+READ of size 4 at 0xffffcb17cecc thread T0
+    #0 0xaaaadfb15d58 in stack_buffer_underflow /work/src/solution.c:43
+    #1 0xaaaadfb1893c in main /work/src/solution.c:348
+    #2 0xffff9ca22258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #3 0xffff9ca22338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0xaaaadfb1552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+Address 0xffffcb17cecc is located in stack of thread T0 at offset 44 in frame
+    #0 0xaaaadfb15b34 in stack_buffer_underflow /work/src/solution.c:40
+
+  This frame has 1 object(s):
+    [48, 88) 'a' (line 41) <== Memory access at offset 44 underflows this variable
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: stack-buffer-underflow /work/src/solution.c:43 in stack_buffer_underflow
+Shadow bytes around the buggy address:
+  0xffffcb17cc00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17cc80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17cd00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17cd80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17ce00: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+=>0xffffcb17ce80: 00 00 00 00 f1 f1 f1 f1 f1[f1]00 00 00 00 00 f3
+  0xffffcb17cf00: f3 f3 f3 f3 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17cf80: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17d000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17d080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffcb17d100: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==20==ABORTING

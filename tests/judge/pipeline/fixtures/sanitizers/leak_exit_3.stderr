@@ -1,0 +1,13 @@
+
+=================================================================
+==39==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #0 0xffff9ca1a400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaab38569c0 in leak_exit_3 /work/src/solution.c:122
+    #2 0xaaaab385893c in main /work/src/solution.c:348
+    #3 0xffff9c082258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #4 0xffff9c082338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #5 0xaaaab385552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+SUMMARY: AddressSanitizer: 32 byte(s) leaked in 1 allocation(s).

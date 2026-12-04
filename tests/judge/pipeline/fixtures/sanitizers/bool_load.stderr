@@ -1,0 +1,8 @@
+solution.c:250:18: runtime error: load of value 2, which is not a valid value for type '_Bool'
+    #0 0xaaaab7de8064 in bool_load /work/src/solution.c:250
+    #1 0xaaaab7de893c in main /work/src/solution.c:348
+    #2 0xffff810a2258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #3 0xffff810a2338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0xaaaab7de552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+SUMMARY: UndefinedBehaviorSanitizer: invalid-enum-load solution.c:250:18 in 

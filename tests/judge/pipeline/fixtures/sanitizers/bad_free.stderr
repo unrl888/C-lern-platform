@@ -1,0 +1,20 @@
+=================================================================
+==34==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0x502000000018 in thread T0
+    #0 0xffff91dd92b4 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52
+    #1 0xaaaabca868cc in bad_free /work/src/solution.c:101
+    #2 0xaaaabca8893c in main /work/src/solution.c:348
+    #3 0xffff91442258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #4 0xffff91442338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #5 0xaaaabca8552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+0x502000000018 is located 8 bytes inside of 16-byte region [0x502000000010,0x502000000020)
+allocated by thread T0 here:
+    #0 0xffff91dda400 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 0xaaaabca86854 in bad_free /work/src/solution.c:100
+    #2 0xaaaabca8893c in main /work/src/solution.c:348
+    #3 0xffff91442258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #4 0xffff91442338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #5 0xaaaabca8552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+SUMMARY: AddressSanitizer: bad-free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:52 in free
+==34==ABORTING

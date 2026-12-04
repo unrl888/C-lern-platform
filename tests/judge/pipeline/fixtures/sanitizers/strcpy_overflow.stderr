@@ -1,0 +1,51 @@
+=================================================================
+==24==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xffffdae502a4 at pc 0xffff9ba45f6c bp 0xffffdae4f9f0 sp 0xffffdae4fa30
+WRITE of size 16 at 0xffffdae502a4 thread T0
+    #0 0xffff9ba45f68 in strcpy ../../../../src/libsanitizer/asan/asan_interceptors.cpp:563
+    #1 0xaaaad5416148 in strcpy_overflow /work/src/solution.c:59
+    #2 0xaaaad541893c in main /work/src/solution.c:348
+    #3 0xffff9b0f2258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #4 0xffff9b0f2338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #5 0xaaaad541552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+Address 0xffffdae502a4 is located in stack of thread T0 at offset 52 in frame
+    #0 0xaaaad5416088 in strcpy_overflow /work/src/solution.c:56
+
+  This frame has 2 object(s):
+    [48, 52) 's' (line 57)
+    [64, 72) 'text' (line 58) <== Memory access at offset 52 partially underflows this variable
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: stack-buffer-overflow ../../../../src/libsanitizer/asan/asan_interceptors.cpp:563 in strcpy
+Shadow bytes around the buggy address:
+  0xffffdae50000: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50100: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50180: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50200: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 f1 f1
+=>0xffffdae50280: f1 f1 f1 f1[04]f2 00 f3 f3 f3 00 00 00 00 00 00
+  0xffffdae50300: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50380: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50400: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50480: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  0xffffdae50500: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==24==ABORTING

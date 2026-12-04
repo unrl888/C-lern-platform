@@ -1,0 +1,8 @@
+solution.c:189:14: runtime error: signed integer overflow: 100000 * 100000 cannot be represented in type 'int'
+    #0 0xaaaab1ef7648 in multiply_overflow /work/src/solution.c:189
+    #1 0xaaaab1ef893c in main /work/src/solution.c:348
+    #2 0xffffa2852258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #3 0xffffa2852338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0xaaaab1ef552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+SUMMARY: UndefinedBehaviorSanitizer: signed-integer-overflow solution.c:189:14 in 

@@ -1,0 +1,230 @@
+{
+  "heap_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "heap_underflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "stack_buffer_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "stack_buffer_underflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "vla_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "strcpy_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "global_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "use_after_free": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "use_after_scope": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "double_free": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "bad_free": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "leak": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "leak_exit_3": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "null_load": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "null_member": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "null_strlen": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "null_index": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "scanf_int": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "wild_pointer": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "stack_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "signed_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "multiply_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "negate_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "divide_overflow": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "divide_by_zero": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "modulo_by_zero": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "shift_too_far": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "shift_negative_exponent": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "shift_negative_value": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "index_out_of_bounds": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "vla_bound": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "bool_load": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "memcpy_overlap": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": ""
+  },
+  "huge_malloc": {
+    "status": "exited",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "null\n"
+  },
+  "abort_now": {
+    "status": "signaled",
+    "exit_code": null,
+    "signal": 6,
+    "stdout": ""
+  },
+  "fake_report": {
+    "status": "exited",
+    "exit_code": 1,
+    "signal": null,
+    "stdout": ""
+  },
+  "exit_86": {
+    "status": "exited",
+    "exit_code": 86,
+    "signal": null,
+    "stdout": "no report\n"
+  },
+  "clean": {
+    "status": "exited",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "9\n"
+  }
+}

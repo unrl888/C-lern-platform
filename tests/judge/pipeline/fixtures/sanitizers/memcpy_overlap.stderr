@@ -1,0 +1,25 @@
+=================================================================
+==80==ERROR: AddressSanitizer: memcpy-param-overlap: memory ranges [0xffffd9bb0491,0xffffd9bb0499) and [0xffffd9bb0490, 0xffffd9bb0498) overlap
+    #0 0xffff9e4782d8 in memcpy ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115
+    #1 0xaaaadaf78210 in memcpy_overlap /work/src/solution.c:256
+    #2 0xaaaadaf7893c in main /work/src/solution.c:348
+    #3 0xffff9dae2258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #4 0xffff9dae2338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #5 0xaaaadaf7552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+Address 0xffffd9bb0491 is located in stack of thread T0 at offset 33 in frame
+    #0 0xaaaadaf780dc in memcpy_overlap /work/src/solution.c:254
+
+  This frame has 1 object(s):
+    [32, 48) 's' (line 255) <== Memory access at offset 33 is inside this variable
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+Address 0xffffd9bb0490 is located in stack of thread T0 at offset 32 in frame
+    #0 0xaaaadaf780dc in memcpy_overlap /work/src/solution.c:254
+
+  This frame has 1 object(s):
+    [32, 48) 's' (line 255) <== Memory access at offset 32 is inside this variable
+HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
+      (longjmp and C++ exceptions *are* supported)
+SUMMARY: AddressSanitizer: memcpy-param-overlap ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc:115 in memcpy
+==80==ABORTING

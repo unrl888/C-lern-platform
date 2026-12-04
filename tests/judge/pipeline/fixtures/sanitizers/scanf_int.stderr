@@ -1,0 +1,18 @@
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==50==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000000 (pc 0xffffb585c12c bp 0xffffec370210 sp 0xffffec36fb30 T0)
+==50==The signal is caused by a WRITE memory access.
+==50==Hint: address points to the zero page.
+    #0 0xffffb585c12c in __vfscanf_internal stdio-common/vfscanf-internal.c:1985
+    #1 0xffffb584ca38 in __isoc99_vscanf stdio-common/isoc99_vscanf.c:25
+    #2 0xffffb619118c in __isoc99_vscanf ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:1489
+    #3 0xffffb6191b6c in __isoc99_scanf ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:1520
+    #4 0xaaaac0c670e0 in scanf_int /work/src/solution.c:157
+    #5 0xaaaac0c6893c in main /work/src/solution.c:348
+    #6 0xffffb5822258 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:58
+    #7 0xffffb5822338 in __libc_start_main_impl ../csu/libc-start.c:360
+    #8 0xaaaac0c6552c in _start (/work/run/program+0x552c) (BuildId: 31b6f29a8a2135b48ec819dd8aa28ba525892049)
+
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV stdio-common/vfscanf-internal.c:1985 in __vfscanf_internal
+==50==ABORTING
