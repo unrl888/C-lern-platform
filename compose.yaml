@@ -1,0 +1,69 @@
+# Local development. `docker compose up -d` starts only the database; the app runs on the host
+# (`make dev`). `docker compose --profile full up -d --build` also runs migrations and the app
+# in containers. Credentials here are for local development only.
+name: clern
+
+x-app: &app
+  build: .
+  image: clern-web:dev
+  environment:
+    CLERN_DATABASE_URL: postgresql+asyncpg://clern:clern@db:5432/clern
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: clern
+      POSTGRES_PASSWORD: clern
+      POSTGRES_DB: clern
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      # Since PostgreSQL 18 the official image keeps its data in /var/lib/postgresql/<major>/docker
+      # and declares the volume one level up, so the volume is mounted at /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during first-time initialisation the server only listens on a Unix socket.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=clern", "--dbname=clern"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    profiles: [full]
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  web:
+    <<: *app
+    profiles: [full]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      # Host port overridable for when 8765 is taken: CLERN_WEB_PORT=8080 docker compose ...
+      - "127.0.0.1:${CLERN_WEB_PORT:-8765}:8765"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+
+volumes:
+  db-data:
