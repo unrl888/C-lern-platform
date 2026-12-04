@@ -42,6 +42,33 @@ class Settings(BaseSettings):
     log_json: bool = Field(default_factory=_default_log_json)
     content_dir: Path = Path("content")
 
+    # -- submissions, the JSON API and the runner ---------------------------------------
+    queue_limit: int = Field(default=5, ge=1)
+    """Most submissions and runs queued or running at once; further ones are refused."""
+    api_max_body_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
+    """Largest request body the JSON API reads (a run carries up to 1 MB of input)."""
+    api_max_wait_s: float = Field(default=30.0, ge=0, le=300)
+    """Longest a request may wait for a submission to finish."""
+    runner_poll_interval_s: float = Field(default=30.0, gt=0)
+    """The runner re-checks the queue this often even without a notification."""
+    runner_job_timeout_s: float = Field(default=900.0, gt=0)
+    """Safety net: a judge call taking longer is abandoned and the submission fails."""
+
+    # -- the sandbox, used by the runner only --------------------------------------------
+    # None keeps the default of `clern.sandbox.docker.SandboxSettings`. This module does
+    # not import the sandbox: the web process never touches it.
+    sandbox_docker: str | None = None
+    """Container CLI: `docker` or a compatible one such as `podman`."""
+    sandbox_image: str | None = None
+    sandbox_runtime: str | None = None
+    """OCI runtime, e.g. `runsc` for gVisor."""
+    sandbox_memory_mb: int | None = None
+    sandbox_cpus: float | None = None
+    sandbox_pids_limit: int | None = None
+    sandbox_work_tmpfs_mb: int | None = None
+    sandbox_tmp_tmpfs_mb: int | None = None
+    sandbox_startup_overhead_s: float | None = None
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _upper_log_level(cls, value: object) -> object:
