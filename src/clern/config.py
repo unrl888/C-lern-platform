@@ -6,10 +6,10 @@ the PostgreSQL started by `compose.yaml`.
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 type Environment = Literal["dev", "prod"]
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     debug: bool = False
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
+    allowed_hosts: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=("127.0.0.1", "localhost", "[::1]"), min_length=1
+    )
+    """Host names the application answers to, without ports; in the environment a
+    comma-separated list. Requests for any other host are refused, which stops DNS
+    rebinding. `*` allows every host: only behind a proxy that checks the host itself."""
     # Contains a password: kept out of repr so it does not leak into logs or tracebacks.
     database_url: str = Field(
         default="postgresql+asyncpg://clern:clern@127.0.0.1:54329/clern", repr=False
@@ -68,6 +74,13 @@ class Settings(BaseSettings):
     sandbox_work_tmpfs_mb: int | None = None
     sandbox_tmp_tmpfs_mb: int | None = None
     sandbox_startup_overhead_s: float | None = None
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def _split_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(part.strip() for part in value.split(",") if part.strip())
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

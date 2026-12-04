@@ -16,6 +16,7 @@ from clern.log import configure_logging, get_logger
 from clern.services.listen import CompletionWatcher
 from clern.web import api, health
 from clern.web.middleware import RequestContextMiddleware
+from clern.web.perimeter import PerimeterMiddleware
 
 log = get_logger(__name__)
 
@@ -62,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
+    # The middleware added last is the outermost: refusals are logged with a request id.
+    app.add_middleware(PerimeterMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(api.router)

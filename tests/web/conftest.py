@@ -26,6 +26,8 @@ def make_settings() -> MakeSettings:
             "database_url": UNREACHABLE_DATABASE_URL,
             "log_level": "INFO",
             "log_json": False,
+            # The name the in-process client below uses.
+            "allowed_hosts": ("testserver",),
         }
         values.update(overrides)
         return Settings(_env_file=None, **values)
