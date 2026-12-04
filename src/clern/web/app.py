@@ -13,7 +13,8 @@ from clern import __version__
 from clern.config import Settings, get_settings
 from clern.db.session import create_engine, create_sessionmaker
 from clern.log import configure_logging, get_logger
-from clern.web import health
+from clern.services.listen import CompletionWatcher
+from clern.web import api, health
 from clern.web.middleware import RequestContextMiddleware
 
 log = get_logger(__name__)
@@ -28,6 +29,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_engine(settings)
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
+        # Wakes requests waiting for a submission; connects lazily, on first use.
+        watcher = CompletionWatcher(settings.database_url)
+        app.state.watcher = watcher
         log.info(
             "startup",
             env=settings.env,
@@ -37,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await watcher.close()
             await engine.dispose()
             log.info("shutdown")
 
@@ -59,4 +64,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
+    app.include_router(api.router)
     return app
