@@ -39,6 +39,18 @@ def small_job(**changes: object) -> Job:
     return job.model_copy(update=changes)
 
 
+# -- the job model ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name", ["../escape.c", ".hidden.c", "dir/file.c", "", "x" * 300, "nul\x00.c"]
+)
+def test_job_refuses_file_names_that_are_not_plain(name: str) -> None:
+    # The supervisor checks this again on its side (see test_contract.py).
+    with pytest.raises(ValueError, match="not a plain file name"):
+        Job(files={name: "int main(void) { return 0; }\n"}, build=Build(sources=[name]))
+
+
 # -- the docker run command line ----------------------------------------------------------
 
 

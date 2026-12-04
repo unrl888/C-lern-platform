@@ -118,12 +118,12 @@ async def test_standard_base64_and_missing_padding_are_accepted(
 
 @pytest.mark.parametrize("name", ["../escape.c", ".hidden.c", "dir/file.c", "", "x" * 300])
 async def test_file_names_must_be_plain(c: CRunner, sandbox: DockerSandbox, name: str) -> None:
-    job = Job(
-        files={name: c.source("hello.c")},
-        build=Build(sources=[name]),
-        tests=[TestCase(id="t")],
-    )
-    report = await sandbox.run(job)
+    # `Job` refuses such names on the host (see test_host.py). The supervisor must not rely
+    # on that, so the job goes in as raw JSON.
+    document = json.loads(c.job("hello.c", tests=[TestCase(id="t")]).model_dump_json())
+    document["files"] = {name: document["files"]["hello.c"]}
+    document["build"]["sources"] = [name]
+    report = Report.model_validate(await exchange(sandbox, json.dumps(document).encode()))
     assert report.error is not None
     assert report.error.startswith("invalid job: files")
     assert report.compile is None
