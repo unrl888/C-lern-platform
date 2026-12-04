@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: clern
+          POSTGRES_PASSWORD: clern
+          POSTGRES_DB: clern
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready --host=127.0.0.1 --username=clern --dbname=clern"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      CLERN_DATABASE_URL: postgresql+asyncpg://clern:clern@127.0.0.1:54329/clern
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # setup-uv publishes no floating major tags after v7, so it is pinned to a release.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Check formatting
+        run: uv run ruff format --check
+
+      - name: Type-check
+        run: uv run mypy
+
+      - name: Build sandbox image
+        run: docker build -t clern-sandbox:dev sandbox-image
+
+      - name: Test
+        run: uv run pytest
