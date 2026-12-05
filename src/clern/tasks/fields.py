@@ -11,7 +11,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BeforeValidator
 from pydantic_core import PydanticCustomError
 
-from clern.judge.rules import HEADER_RE, IDENTIFIER_RE
+from clern.judge.rules import HEADER_RE, IDENTIFIER_RE, type_name_problem
 
 SLUG_RE = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 CONCEPT_RE = re.compile(r"\w+(?:-\w+)*")
@@ -77,6 +77,14 @@ def _concept(value: str) -> str:
     return value
 
 
+def _type_name(value: str) -> str:
+    if not IDENTIFIER_RE.fullmatch(value):
+        raise ValueError(f"{value!r} is not a type name such as 'double' or 'long_long'")
+    if problem := type_name_problem(value):
+        raise ValueError(f"{value!r} is not a type name: {problem}")
+    return value
+
+
 Str = Annotated[str, BeforeValidator(_require_str)]
 """Any string, but not a YAML number or boolean in disguise."""
 
@@ -96,5 +104,8 @@ ConceptTag = Annotated[Str, AfterValidator(_concept)]
 HeaderName = Annotated[Str, _pattern(HEADER_RE, "a header name such as 'stdio.h'")]
 
 CIdentifier = Annotated[Str, _pattern(IDENTIFIER_RE, "a C identifier")]
+
+TypeName = Annotated[Str, AfterValidator(_type_name)]
+"""A type as `SourceFacts.types` names it: `double`, `long_long`, `size_t`."""
 
 Url = Annotated[Str, _pattern(URL_RE, "an http(s) URL")]

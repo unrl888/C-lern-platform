@@ -5,7 +5,9 @@ summary: |
 introduces:
   concepts: [output, input, variables, arithmetic, integer-division, floating-point]
   # Всегда разрешены: определение функции (main), строковые литералы, =, +, -, *, /,
-  # унарные минус и плюс. Остальное нужно ввести явно.
+  # унарные минус и плюс, типы int и void. Остальное нужно ввести явно.
   constructs: [address_of, op:%, float_literal]
   headers: [stdio.h]
   functions: [printf, scanf]
+  # Типы, кроме int и void: double x — это тип double, 2.0 — конструкция float_literal.
+  types: [double]

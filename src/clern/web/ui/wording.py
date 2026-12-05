@@ -495,6 +495,14 @@ assert set(RULE_GROUPS) == set(GROUPS)
 
 OPERATORS: Final = {"neg": "унарный минус", "pos": "унарный плюс"}
 
+TYPES: Final = {
+    "long_long": "long long",
+    "long_double": "long double",
+    "bool": "bool (_Bool)",
+    "complex": "_Complex",
+}
+"""Built-in types whose rule name is not their C spelling."""
+
 
 def rule_item(item: str) -> str:
     """A rule item (`loop`, `call:strlen`, `op:%`, ...) in words."""
@@ -518,6 +526,8 @@ def rule_item(item: str) -> str:
             return f"#include <{parsed.name}>"
         case ItemKind.FUNCTION:
             return f"функция {parsed.name}()"
+        case ItemKind.TYPE:
+            return f"тип {TYPES.get(parsed.name, parsed.name)}"
 
 
 def rule(kind: RuleKind, item: str, bound: int | None = None) -> str:

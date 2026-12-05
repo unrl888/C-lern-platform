@@ -524,6 +524,23 @@ class TestSchema:
         problem = tree.problem(f"{LESSON}/lesson.yaml")
         assert "list it in introduces.functions" in problem.message
 
+    def test_introduces_type_item(self, tree: Tree) -> None:
+        tree.write(
+            f"{LESSON}/lesson.yaml",
+            "title: Основы\nintroduces:\n  concepts: [output]\n  constructs: [type:double]\n",
+        )
+        problem = tree.problem(f"{LESSON}/lesson.yaml")
+        assert "list it in introduces.types" in problem.message
+
+    def test_introduces_unknown_type(self, tree: Tree) -> None:
+        tree.write(
+            f"{LESSON}/lesson.yaml",
+            "title: Основы\nintroduces:\n  concepts: [output]\n  types: [char, unsigned_long]\n",
+        )
+        problem = tree.problem(f"{LESSON}/lesson.yaml")
+        assert (problem.key, problem.line) == ("introduces.types[1]", 4)
+        assert "'unsigned long long' is 'type:unsigned' and 'type:long_long'" in problem.message
+
     def test_message_format(self, tree: Tree) -> None:
         text = tree.path(f"{TASK}/task.yaml").read_text()
         tree.write(f"{TASK}/task.yaml", text.replace("difficulty: 1", "difficulty: 0"))
@@ -705,6 +722,20 @@ class TestContext:
                 "requires 'call:puts', which is not introduced by this lesson or an earlier one",
             ),
         ]
+
+    def test_required_type_not_introduced(self, tree: Tree) -> None:
+        text = tree.path(f"{TASK}/task.yaml").read_text()
+        tree.write(f"{TASK}/task.yaml", text + "rules:\n  require: [type:int, type:double]\n")
+        problems = [(p.key, p.message) for p in tree.problems()]
+        assert problems == [
+            (
+                "rules.require[1]",
+                "requires 'type:double', which is not introduced by this lesson or an earlier one",
+            )
+        ]
+        lesson = tree.path(f"{LESSON}/lesson.yaml").read_text()
+        tree.write(f"{LESSON}/lesson.yaml", lesson + "  types: [double]\n")
+        assert tree.load().lessons[0].introduces.types == ["double"]
 
     def test_function_task_needs_user_functions(self, tree: Tree) -> None:
         tree.task(

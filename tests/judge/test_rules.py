@@ -22,7 +22,7 @@ from clern.judge.rules import (
     recursive_functions,
     validate_rule_item,
 )
-from clern.sandbox.models import SourceFacts, is_known_construct
+from clern.sandbox.models import BUILTIN_TYPES, SourceFacts, is_known_construct
 
 Facts = Callable[..., SourceFacts]
 
@@ -86,6 +86,10 @@ class TestParse:
             ("include:stdio.h", ItemKind.INCLUDE, "stdio.h"),
             ("include:sys/types.h", ItemKind.INCLUDE, "sys/types.h"),
             ("function:fib", ItemKind.FUNCTION, "fib"),
+            ("type:double", ItemKind.TYPE, "double"),
+            ("type:long_long", ItemKind.TYPE, "long_long"),
+            ("type:size_t", ItemKind.TYPE, "size_t"),
+            ("type:uint8_t", ItemKind.TYPE, "uint8_t"),
         ],
     )
     def test_valid(self, item: str, kind: ItemKind, name: str) -> None:
@@ -109,6 +113,9 @@ class TestParse:
             ("stdio.h", "include:stdio.h"),
             ("user_functions", "user_function"),
             ("op:%%", "op:%"),
+            ("double", "type:double"),
+            ("long_long", "type:long_long"),
+            ("types:char", "type:char"),
         ],
     )
     def test_unknown_with_suggestion(self, item: str, suggestion: str) -> None:
@@ -139,6 +146,15 @@ class TestParse:
             ("function:my-func", "C identifier"),
             ("include:<stdio.h>", "header name"),
             ("include:", "header name"),
+            ("type:", "type name"),
+            ("type:long long", "type name"),
+            ("type:char*", "type name"),
+            # Spellings the analysis never reports would silently match nothing.
+            ("type:unsigned_int", "named by its parts"),
+            ("type:long_int", "named by its parts"),
+            ("type:unsigned_long_long", "named by its parts"),
+            ("type:_Bool", "named 'bool'"),
+            ("type:_Complex", "named 'complex'"),
         ],
     )
     def test_malformed_parameter(self, item: str, reason: str) -> None:
@@ -150,6 +166,10 @@ class TestParse:
         assert expand_item("loop") == GROUPS["loop"]
         assert expand_item("recursion") is None
         assert expand_item("call:puts") is None
+        assert expand_item("type:double") is None
+
+    def test_every_builtin_type_is_a_valid_item(self) -> None:
+        assert all(is_valid_rule_item(f"type:{name}") for name in BUILTIN_TYPES)
 
 
 # --------------------------------------------------------------------------------------
@@ -246,6 +266,11 @@ class TestOccurrences:
         assert item_occurrences("function:fib", facts) == Occurrences(1, (4,))
         assert item_occurrences("function:gcd", facts) == Occurrences(0)
 
+    def test_type(self, make_facts: Facts) -> None:
+        facts = make_facts(types={"double": [9, 5], "int": [3]})
+        assert item_occurrences("type:double", facts) == Occurrences(2, (5, 9))
+        assert item_occurrences("type:float", facts) == Occurrences(0)
+
 
 # --------------------------------------------------------------------------------------
 # Rules model
@@ -320,6 +345,15 @@ class TestCheckRules:
         assert check_rules(Rules(forbid=["call:strlen"]), facts) == [
             Violation(kind=RuleKind.FORBID, item="call:strlen", count=1, lines=[7])
         ]
+
+    def test_types(self, make_facts: Facts) -> None:
+        facts = make_facts(types={"double": [4, 6], "int": [3]})
+        rules = Rules(forbid=["type:double"], require=["type:long_long"])
+        assert check_rules(rules, facts) == [
+            Violation(kind=RuleKind.FORBID, item="type:double", count=2, lines=[4, 6]),
+            Violation(kind=RuleKind.REQUIRE, item="type:long_long", count=0),
+        ]
+        assert check_rules(Rules(forbid=["type:float"], require=["type:int"]), facts) == []
 
     def test_forbid_include_has_no_lines(self, make_facts: Facts) -> None:
         facts = make_facts(includes=["stdio.h", "string.h"])

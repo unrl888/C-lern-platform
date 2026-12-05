@@ -383,8 +383,27 @@ class TestIntroduces:
         )
         assert introduces.allowed() == Allowed.build(["loop", "recursion"], ["stdio.h"], ["printf"])
 
+    def test_allowed_types(self) -> None:
+        introduces = Introduces(types=["double", "long_long", "size_t"])
+        assert introduces.allowed() == Allowed.build(types=["double", "long_long", "size_t"])
+
     @pytest.mark.parametrize(
-        ("item", "target"), [("call:printf", "functions"), ("include:stdio.h", "headers")]
+        ("name", "message"),
+        [
+            ("long long", "is not a type name such as 'double'"),
+            ("unsigned_int", "named by its parts"),
+            ("_Bool", "named 'bool'"),
+        ],
+    )
+    def test_type_names(self, name: str, message: str) -> None:
+        assert message in errors(Introduces, {"types": [name]})
+
+    def test_duplicate_types(self) -> None:
+        assert "lists 'char' twice" in errors(Introduces, {"types": ["char", "char"]})
+
+    @pytest.mark.parametrize(
+        ("item", "target"),
+        [("call:printf", "functions"), ("include:stdio.h", "headers"), ("type:double", "types")],
     )
     def test_parametrised_items_belong_elsewhere(self, item: str, target: str) -> None:
         assert f"introduces.{target}" in errors(Introduces, {"constructs": [item]})

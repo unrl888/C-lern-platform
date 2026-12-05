@@ -18,6 +18,7 @@ from starlette.routing import Route
 
 from clern.judge.checkers import MismatchUnit
 from clern.judge.result import SanitizerKind
+from clern.judge.rules import RuleKind
 from clern.judge.verdicts import Verdict
 from clern.services import InputTooLarge, SubmissionView
 from clern.services.progress import MASTERY_PERCENT
@@ -231,6 +232,17 @@ def test_every_verdict_and_finding_has_words() -> None:
         assert verdict.value in W.TEST_VERDICTS
     for kind in SanitizerKind:
         assert W.SANITIZER_KINDS[kind.value].title
+
+
+def test_rule_items_in_words() -> None:
+    assert W.rule_item("loop") == "циклы (for, while, do-while)"
+    assert W.rule_item("call:strlen") == "вызов strlen()"
+    assert W.rule_item("type:double") == "тип double"
+    assert W.rule_item("type:long_long") == "тип long long"
+    assert W.rule_item("type:size_t") == "тип size_t"
+    assert W.rule(RuleKind.FORBID, "type:float") == "Нельзя: тип float."
+    # Whatever is not a rule item is shown as it is.
+    assert W.rule_item("type:unsigned_int") == "type:unsigned_int"
 
 
 def test_formats() -> None:

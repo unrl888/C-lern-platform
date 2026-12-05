@@ -89,7 +89,7 @@ def test_fill_reference_has_no_blanks(course: Course) -> None:
 def test_allowed_grows_lesson_by_lesson(course: Course) -> None:
     first = course.allowed_for("input-output")
     assert first == Allowed.build(
-        ["address_of", "op:%", "float_literal"], ["stdio.h"], ["printf", "scanf"]
+        ["address_of", "op:%", "float_literal"], ["stdio.h"], ["printf", "scanf"], ["double"]
     )
     assert course.allowed_for("functions").items >= first.items | {"loop", "user_function"}
 

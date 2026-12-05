@@ -12,10 +12,12 @@ def _build_facts(
     calls: Mapping[str, Iterable[int]] | None = None,
     includes: Iterable[str] = (),
     functions: Iterable[tuple[str, int, Iterable[str]]] = (),
+    types: Mapping[str, Iterable[int]] | None = None,
 ) -> SourceFacts:
     """SourceFacts from compact literals; functions are (name, line, calls)."""
     return SourceFacts(
         constructs={name: sorted(lines) for name, lines in (constructs or {}).items()},
+        types={name: sorted(lines) for name, lines in (types or {}).items()},
         calls={name: sorted(lines) for name, lines in (calls or {}).items()},
         includes=list(includes),
         functions=[

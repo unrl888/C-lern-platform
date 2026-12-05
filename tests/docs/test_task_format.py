@@ -28,6 +28,7 @@ from clern.judge.pipeline import SandboxJudge
 from clern.judge.rules import FIXED_RULE_ITEMS, PARAMETRISED_PREFIXES, Rules
 from clern.judge.validation import PROBLEM_CODES
 from clern.sandbox import DockerSandbox
+from clern.sandbox.models import BUILTIN_TYPES
 from clern.tasks import TASK_MODELS, Course, Introduces, Lesson, load_course
 from clern.tasks.fields import TITLE_MAX
 from clern.tasks.loader import (
@@ -128,6 +129,7 @@ def test_every_file_and_directory(spans: set[str]) -> None:
 def test_every_rule_item(spans: set[str]) -> None:
     assert_documented(set(FIXED_RULE_ITEMS), spans, "constructs, groups and derived items")
     assert_documented(set(ALWAYS_ALLOWED), spans, "always allowed constructs")
+    assert_documented(set(BUILTIN_TYPES), spans, "built-in type names")
     prefixes = {f"{prefix}:" for prefix in PARAMETRISED_PREFIXES}
     found = {prefix for prefix in prefixes if any(s.startswith(prefix) for s in spans)}
     assert found == prefixes, f"parametrised items not documented: {sorted(prefixes - found)}"

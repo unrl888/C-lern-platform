@@ -5,7 +5,8 @@ One vocabulary of *rule items* is used by task rules and by concept gating:
 - a construct name for which `is_known_construct` is true: `if`, `while`, `op:%`, ...
 - a group alias from `GROUPS`: `loop`, `branch`, `array`, ...
 - a derived item: `recursion`, `user_function`;
-- a parametrised item: `call:<function>`, `include:<header>`, `function:<name>`.
+- a parametrised item: `call:<function>`, `include:<header>`, `function:<name>`,
+  `type:<name>` (a built-in type from `BUILTIN_TYPES` or a typedef of a header).
 
 Every item has a count and a list of lines for given `SourceFacts` (`item_occurrences`).
 """
@@ -23,6 +24,7 @@ from pydantic_core import PydanticCustomError
 
 from clern.sandbox.models import (
     BINARY_OPCODES,
+    BUILTIN_TYPES,
     CONSTRUCTS,
     UNARY_OPCODES,
     SourceFacts,
@@ -65,7 +67,10 @@ DERIVED_ITEMS: frozenset[str] = frozenset({"recursion", "user_function"})
 """`recursion`: a function defined in the file lies on a cycle of the call graph of the
 functions defined in the file. `user_function`: a function other than `main` is defined."""
 
-PARAMETRISED_PREFIXES: tuple[str, ...] = ("call", "include", "function")
+PARAMETRISED_PREFIXES: tuple[str, ...] = ("call", "include", "function", "type")
+
+_TYPE_WORDS: frozenset[str] = frozenset(part for name in BUILTIN_TYPES for part in name.split("_"))
+"""The words built-in type names are made of."""
 
 CONSTRUCT_ITEMS: frozenset[str] = frozenset(
     {*CONSTRUCTS, *(f"op:{op}" for op in BINARY_OPCODES | UNARY_OPCODES)}
@@ -112,6 +117,7 @@ class ItemKind(StrEnum):
     CALL = "call"
     INCLUDE = "include"
     FUNCTION = "function"
+    TYPE = "type"
 
 
 @dataclass(frozen=True)
@@ -119,7 +125,7 @@ class ParsedItem:
     kind: ItemKind
     name: str
     """The construct, group or derived item itself, or the parameter of `call:`,
-    `include:` and `function:`."""
+    `include:`, `function:` and `type:`."""
 
 
 class UnknownRuleItemError(ValueError):
@@ -143,9 +149,28 @@ class UnknownRuleItemError(ValueError):
             text
             + "; expected a construct such as 'if' or 'op:%', a group ("
             + ", ".join(sorted(GROUPS))
-            + "), 'recursion', 'user_function', 'call:<function>', 'include:<header>'"
-            " or 'function:<name>'"
+            + "), 'recursion', 'user_function', 'call:<function>', 'include:<header>',"
+            " 'function:<name>' or 'type:<name>'"
         )
+
+
+def type_name_problem(name: str) -> str | None:
+    """Why `name` cannot be a type name, when it is a C identifier; None when it can.
+
+    Any identifier may be a typedef of a header, so only the spellings of built-in types
+    that the analysis never reports are refused: they would silently match nothing.
+    """
+    if name in BUILTIN_TYPES:
+        return None
+    if name in ("_Bool", "_Complex"):
+        return f"the type is named {name[1:].lower()!r}"
+    if all(part in _TYPE_WORDS for part in name.split("_")):
+        return (
+            "a built-in type is named by its parts: 'unsigned long long' is "
+            "'type:unsigned' and 'type:long_long'; the parts are "
+            + ", ".join(sorted(BUILTIN_TYPES))
+        )
+    return None
 
 
 def _classify(item: str) -> ParsedItem | str | None:
@@ -164,6 +189,10 @@ def _classify(item: str) -> ParsedItem | str | None:
         if HEADER_RE.fullmatch(argument):
             return ParsedItem(kind, argument)
         return "expected a header name such as 'include:stdio.h'"
+    if kind is ItemKind.TYPE:
+        if not IDENTIFIER_RE.fullmatch(argument):
+            return "expected a type name such as 'type:double' or 'type:long_long'"
+        return type_name_problem(argument) or ParsedItem(kind, argument)
     if IDENTIFIER_RE.fullmatch(argument):
         return ParsedItem(kind, argument)
     return f"expected a C identifier such as '{prefix}:strlen'"
@@ -204,6 +233,8 @@ def suggest_rule_items(item: str, limit: int = 3) -> list[str]:
             candidate = f"{close}:{argument}"
             if is_valid_rule_item(candidate):
                 found.append(candidate)
+    if item in BUILTIN_TYPES:
+        found.append(f"type:{item}")
     found.extend(difflib.get_close_matches(item, sorted(FIXED_RULE_ITEMS), n=limit, cutoff=0.6))
     if IDENTIFIER_RE.fullmatch(item) and not found:
         found.append(f"call:{item}")
@@ -275,6 +306,8 @@ def item_occurrences(item: str, facts: SourceFacts) -> Occurrences:
     - `recursion`: the recursive functions, at their definition lines;
     - `user_function`: the functions other than `main`, at their definition lines;
     - `call:f`: references to `f`; `function:f`: definitions of `f`;
+    - `type:t`: the declarations, typedefs, casts, compound literals and `sizeof(type)`
+      that name `t`;
     - `include:h`: how often `h` is included directly (no line numbers are known).
     """
     parsed = parse_rule_item(item)
@@ -296,6 +329,9 @@ def item_occurrences(item: str, facts: SourceFacts) -> Occurrences:
         case ItemKind.FUNCTION:
             def_lines = _definition_lines(facts, [parsed.name])
             return Occurrences(len(def_lines), def_lines)
+        case ItemKind.TYPE:
+            type_lines = tuple(sorted(facts.types.get(parsed.name, ())))
+            return Occurrences(len(type_lines), type_lines)
         case ItemKind.INCLUDE:
             return Occurrences(facts.includes.count(parsed.name))
 

@@ -9,7 +9,16 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 from clern.judge.checkers import CheckerSpec
 from clern.judge.gating import GATEABLE_KINDS, Allowed
 from clern.judge.rules import ItemKind, RuleItem, parse_rule_item
-from clern.tasks.fields import Block, CIdentifier, ConceptTag, HeaderName, Line, Slug, Url
+from clern.tasks.fields import (
+    Block,
+    CIdentifier,
+    ConceptTag,
+    HeaderName,
+    Line,
+    Slug,
+    TypeName,
+    Url,
+)
 from clern.tasks.models import Task, TaskLimits
 
 
@@ -20,7 +29,7 @@ class _Model(BaseModel):
 def _introducible(item: str) -> str:
     kind = parse_rule_item(item).kind
     if kind not in GATEABLE_KINDS:
-        target = "headers" if kind is ItemKind.INCLUDE else "functions"
+        target = {ItemKind.INCLUDE: "headers", ItemKind.TYPE: "types"}.get(kind, "functions")
         raise ValueError(f"{item!r} does not belong in constructs; list it in introduces.{target}")
     return item
 
@@ -38,10 +47,13 @@ class Introduces(_Model):
     headers: list[HeaderName] = Field(default_factory=list)
     functions: list[CIdentifier] = Field(default_factory=list)
     """Library functions."""
+    types: list[TypeName] = Field(default_factory=list)
+    """Built-in types (`double`, `long_long`, `unsigned`) and typedefs of headers
+    (`size_t`). `int` and `void` need no introduction."""
 
     @model_validator(mode="after")
     def _no_duplicates(self) -> Self:
-        for name in ("concepts", "constructs", "headers", "functions"):
+        for name in ("concepts", "constructs", "headers", "functions", "types"):
             values: list[str] = getattr(self, name)
             duplicates = sorted({value for value in values if values.count(value) > 1})
             if duplicates:
@@ -49,7 +61,7 @@ class Introduces(_Model):
         return self
 
     def allowed(self) -> Allowed:
-        return Allowed.build(self.constructs, self.headers, self.functions)
+        return Allowed.build(self.constructs, self.headers, self.functions, self.types)
 
 
 class Lesson(_Model):
