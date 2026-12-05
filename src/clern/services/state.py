@@ -1,15 +1,30 @@
 """`TaskState`: where the user stands on a task, and how outcomes change it."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from clern.db import models as db
 from clern.judge.verdicts import Verdict
+from clern.services.clock import database_now
+from clern.services.days import Zone
+from clern.services.leitner import Change
+from clern.services.review import record_attempt
+
+__all__ = [
+    "OutcomeChange",
+    "TaskStatus",
+    "apply_outcome",
+    "can_rate",
+    "database_now",
+    "lock_state",
+    "read_state",
+    "task_status",
+]
 
 type TaskStatus = Literal["untouched", "attempted", "solved"]
 
@@ -27,14 +42,6 @@ def can_rate(state: db.TaskState | None) -> bool:
     """A task can be rated once the user has worked on it: after an attempt, or after
     viewing the solution (a task given up on is the most useful one to hear about)."""
     return state is not None and (state.attempts > 0 or state.solution_viewed_at is not None)
-
-
-async def database_now(session: AsyncSession) -> datetime:
-    """The transaction's timestamp, the same clock as every server-side default."""
-    now = await session.scalar(select(func.now()))
-    if not isinstance(now, datetime):
-        raise TypeError(f"now() returned {now!r}")
-    return now
 
 
 async def read_state(session: AsyncSession, task_id: int) -> db.TaskState | None:
@@ -70,20 +77,49 @@ class OutcomeChange:
     """This submission solved the task for the first time."""
     best: bool
     """This submission became `best_submission_id`."""
+    reviewed: tuple[Change, ...] = field(default=())
+    """What it did to the review schedule of the task's concepts."""
 
 
 async def apply_outcome(
-    session: AsyncSession, state: db.TaskState, submission: db.Submission, finished_at: datetime
+    session: AsyncSession,
+    state: db.TaskState,
+    submission: db.Submission,
+    finished_at: datetime,
+    *,
+    zone: Zone = None,
 ) -> OutcomeChange:
-    """Update a locked `state` for a finished `submission` (a `submit` or an `answer`).
+    """Update a locked `state` for a finished `submission` (a `submit` or an `answer`), and
+    the review schedule of the task's concepts (`clern.services.review.record_attempt`;
+    `zone` gives the study day, None the system's local zone).
 
     - the first `OK` sets `solved_at` and `solved_attempt` (should an earlier attempt finish
       `OK` later, `solved_attempt` moves to it);
     - `best_submission_id` is the `OK` submission with the fewest instructions; a submission
       without a count never replaces one, and among equals the earlier one stays.
+
+    Both the web process (answers) and the runner (code) come through here, with the task's
+    state locked: concept rows are locked after it, in a fixed order.
     """
+    solved_at = state.solved_at
+    first_solve, best = await _solve(session, state, submission, finished_at)
+    reviewed = await record_attempt(
+        session,
+        submission,
+        solved_at=solved_at,
+        first_solve=first_solve,
+        finished_at=finished_at,
+        zone=zone,
+    )
+    return OutcomeChange(first_solve=first_solve, best=best, reviewed=tuple(reviewed))
+
+
+async def _solve(
+    session: AsyncSession, state: db.TaskState, submission: db.Submission, finished_at: datetime
+) -> tuple[bool, bool]:
+    """Whether `submission` solved the task first and became the best submission."""
     if submission.verdict != Verdict.OK:
-        return OutcomeChange(first_solve=False, best=False)
+        return False, False
 
     first_solve = state.solved_at is None
     if state.solved_at is None or finished_at < state.solved_at:
@@ -103,4 +139,4 @@ async def apply_outcome(
         best = current is None or submission.instructions < current
     if best:
         state.best_submission_id = submission.id
-    return OutcomeChange(first_solve=first_solve, best=best)
+    return first_solve, best

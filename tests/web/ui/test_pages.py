@@ -307,7 +307,12 @@ async def test_submit_without_javascript(
     done = await page(client, f"/submissions/{number}")
     assert W.VERDICTS["OK"].title in done.text
     assert "Попытка №1" in done.text
-    assert await event_kinds(session_factory) == ["submission_created", "submission_judged"]
+    # A first OK enters the task's three concepts into the review schedule.
+    assert await event_kinds(session_factory) == [
+        "submission_created",
+        *["concept_reviewed"] * 3,
+        "submission_judged",
+    ]
 
 
 async def test_submit_with_htmx_returns_the_pending_fragment(

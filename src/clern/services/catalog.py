@@ -29,6 +29,7 @@ from clern.services.results import (
     build_submission_view,
     summary,
 )
+from clern.services.review import review_note
 from clern.services.state import TaskStatus, database_now, lock_state, read_state, task_status
 from clern.services.views import RatingView, TaskView, build_rating_view, build_task_view
 
@@ -384,7 +385,8 @@ async def _submission_view(session: AsyncSession, submission_id: int) -> Submiss
             "submission's task version does not load", submission_id=submission_id, error=str(error)
         )
         stored = None
-    return build_submission_view(submission, version.version, stored)
+    note = await review_note(session, submission_id) if submission.status == "done" else None
+    return build_submission_view(submission, version.version, stored, note)
 
 
 async def get_submission(session: AsyncSession, submission_id: int) -> SubmissionView:

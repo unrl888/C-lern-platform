@@ -409,7 +409,7 @@ class TestAnswer:
         assert state is not None
         assert (state.attempts, state.solved_attempt, state.best_submission_id) == (1, 1, view.id)
         assert state.solved_at == view.finished_at
-        (event,) = await events(session_factory)
+        (reviewed, event) = await events(session_factory)
         assert event.kind == "answer_submitted"
         assert event.submission_id == view.id
         assert event.payload == {
@@ -419,6 +419,11 @@ class TestAnswer:
             "verdict": "OK",
             "first_solve": True,
         }
+        # The first solve puts the task's concept into the review schedule, in the same
+        # transaction (`clern.services.state.apply_outcome` writes it first).
+        assert reviewed.kind == "concept_reviewed"
+        assert reviewed.submission_id == view.id
+        assert reviewed.payload["action"] == "entered"
 
     async def test_first_solve_is_kept(self, session_factory: Factory, seeded: Seeded) -> None:
         wrong = await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="9"))
@@ -431,7 +436,7 @@ class TestAnswer:
         assert state.solved_attempt == 2
         assert state.solved_at == right.finished_at
         assert state.best_submission_id == right.id  # no instruction counts: the first OK
-        payloads = [event.payload for event in await events(session_factory)]
+        payloads = [event.payload for event in await events(session_factory, "answer_submitted")]
         assert [p["first_solve"] for p in payloads] == [False, True, False]
 
     async def test_multi_and_match(self, session_factory: Factory, seeded: Seeded) -> None:

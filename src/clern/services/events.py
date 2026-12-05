@@ -41,6 +41,12 @@ class EventKind(StrEnum):
     usefulness, comment, first, solved, attempts, solution_viewed}`: the rating as it is
     now (absent answers are null); `first` for the first rating of the task; the rest is
     where the user stood. A save that changes nothing writes no event."""
+    CONCEPT_REVIEWED = "concept_reviewed"
+    """A finished attempt changed the review schedule of one concept of its task, in the
+    same transaction as its outcome (`clern.services.review`). `{course_id, concept,
+    action, box_before, box_after, due_on, study_day}`: `action` is `entered`, `promoted`,
+    `postponed` or `lapsed`; `box_before` is null for `entered`; `due_on` is the new due
+    day and `study_day` the day the attempt finished on, both ISO dates."""
     SUBMISSION_REQUEUED = "submission_requeued"
     """The runner found a submission left `running` by a crashed runner and queued it
     again. `{kind, reason}`."""

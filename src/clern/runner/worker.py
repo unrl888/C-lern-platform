@@ -33,6 +33,7 @@ from clern.runner.jobs import (
     ran,
     recover,
 )
+from clern.services.days import Zone
 from clern.services.listen import Listener
 from clern.services.queue import QUEUED_CHANNEL, RUNNING_LOCK_NAMESPACE, running_lock_key
 from clern.tasks.models import CodeTaskBase
@@ -53,11 +54,14 @@ class Worker:
         *,
         poll_interval_s: float = 30.0,
         job_timeout_s: float = 900.0,
+        zone: Zone = None,
     ) -> None:
         self.session_factory = session_factory
         self.judge = judge
         self.poll_interval_s = poll_interval_s
         self.job_timeout_s = job_timeout_s
+        self.zone = zone
+        """The learner's time zone for the review schedule; None: the system's local zone."""
         self._listener = Listener(
             database_url, [QUEUED_CHANNEL], self._on_queued, application_name="clern-runner"
         )
@@ -191,7 +195,7 @@ class Worker:
             if delay:
                 await asyncio.sleep(delay)
             try:
-                if not await finish(self.session_factory, claimed, outcome):
+                if not await finish(self.session_factory, claimed, outcome, zone=self.zone):
                     log.warning(
                         "submission was taken over; outcome dropped", submission_id=claimed.id
                     )
@@ -208,6 +212,7 @@ class Worker:
                 self.session_factory,
                 claimed,
                 failure("store_failed", "the outcome could not be stored"),
+                zone=self.zone,
             )
         except Exception:
             log.exception(

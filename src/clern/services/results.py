@@ -11,6 +11,9 @@ An answer's stored `AnswerResult` is shown through `PublicAnswerResult`: the sam
 that `predict` feedback never carries the real output, not even the fragment where the
 answer first differs from it (only where that is, and the user's own fragment).
 
+What an attempt did to the review schedule is `ReviewNote`: whether it counted as a review
+and in how many days the topic comes back; never which concepts those are.
+
 Program output is decoded as UTF-8 with replacement: the views carry text, not bytes.
 """
 
@@ -46,6 +49,7 @@ from clern.judge.rules import Violation
 from clern.judge.verdicts import Verdict
 from clern.log import get_logger
 from clern.sandbox.models import CompileResult, RunStatus, SourceFacts
+from clern.services.leitner import Action, Note
 from clern.services.queue import FINISHED_STATUSES
 from clern.tasks.models import CodeTaskBase
 
@@ -180,6 +184,15 @@ class PublicAnswerResult(_Model):
     feedback: PublicFeedback
 
 
+class ReviewNote(_Model):
+    """A review counted (`promoted`: the next one in `days` days at the earliest) or not
+    (`lapsed`: the topic is back in `days` days, that is tomorrow). Attempts that only
+    entered or postponed concepts get no note."""
+
+    outcome: Literal["promoted", "lapsed"]
+    days: int
+
+
 class SubmissionSummary(_Model):
     id: int
     task_id: int
@@ -211,6 +224,8 @@ class SubmissionView(SubmissionSummary):
     """Why the platform failed, for status `error`."""
     result: PublicJudgeResult | PublicRunResult | PublicAnswerResult | None
     """None until finished, or when a stored result no longer loads."""
+    review: ReviewNote | None = None
+    """What the attempt did to the review schedule, when it promoted or lapsed a concept."""
 
 
 # --------------------------------------------------------------------------------------
@@ -249,17 +264,29 @@ def summary(row: db.Submission, version: int | None) -> SubmissionSummary:
 
 
 def build_submission_view(
-    row: db.Submission, version: int | None, stored: StoredTask | None
+    row: db.Submission, version: int | None, stored: StoredTask | None, note: Note | None = None
 ) -> SubmissionView:
     """The public view of a submission. `stored` is the task version it was made against,
-    or None if that version does not load (every test is then treated as hidden)."""
+    or None if that version does not load (every test is then treated as hidden); `note`
+    what it did to the review schedule (`clern.services.review.review_note`)."""
     return SubmissionView(
         **summary(row, version).model_dump(),
         input=row.input,
         source=row.source,
         error=row.error,
         result=_public_result(row, stored),
+        review=_review_note(note),
     )
+
+
+def _review_note(note: Note | None) -> ReviewNote | None:
+    match note:
+        case Note(outcome=Action.PROMOTED, days=days):
+            return ReviewNote(outcome="promoted", days=days)
+        case Note(outcome=Action.LAPSED, days=days):
+            return ReviewNote(outcome="lapsed", days=days)
+        case _:
+            return None
 
 
 def _public_result(

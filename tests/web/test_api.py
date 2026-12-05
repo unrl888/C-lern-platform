@@ -451,7 +451,13 @@ async def test_answers(client: httpx.AsyncClient, seeded: Seeded, session_factor
     assert [wrong.json()["attempt"], right.json()["attempt"]] == [1, 2]
     assert right.json()["status"] == "done"
     assert right.json()["result"]["verdict"] == "OK"
-    assert await event_kinds(session_factory) == ["answer_submitted", "answer_submitted"]
+    # The first solve (a retry, so not fresh) puts the task's one concept into the review
+    # schedule, written in the same transaction just before the answer's own event.
+    assert await event_kinds(session_factory) == [
+        "answer_submitted",
+        "concept_reviewed",
+        "answer_submitted",
+    ]
 
     courses = (await client.get("/api/courses")).json()
     assert (courses[0]["attempted"], courses[0]["solved"]) == (0, 1)

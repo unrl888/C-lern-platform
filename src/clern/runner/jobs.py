@@ -26,6 +26,7 @@ from clern.db import models as db
 from clern.judge.result import CustomRunResult, JudgeResult
 from clern.judge.verdicts import Verdict
 from clern.log import get_logger
+from clern.services.days import Zone
 from clern.services.events import EventKind, record
 from clern.services.queue import FINISHED_CHANNEL, QUEUE_KINDS, QUEUED_CHANNEL, notify
 from clern.services.state import apply_outcome, database_now, lock_state
@@ -204,9 +205,14 @@ def _ms(start: datetime, end: datetime) -> float:
 
 
 async def finish(
-    session_factory: async_sessionmaker[AsyncSession], claimed: Claimed, outcome: Outcome
+    session_factory: async_sessionmaker[AsyncSession],
+    claimed: Claimed,
+    outcome: Outcome,
+    *,
+    zone: Zone = None,
 ) -> bool:
-    """Store `outcome`, update the task state, write the event and announce the finish.
+    """Store `outcome`, update the task state and the review schedule (study days in
+    `zone`, None for the system's local zone), write the events and announce the finish.
     False (and nothing written) if the submission is no longer this claim's."""
     async with session_factory() as session, session.begin():
         row = await session.scalar(
@@ -241,7 +247,7 @@ async def finish(
         }
         if claimed.kind == "submit":
             state = await lock_state(session, claimed.task_id)
-            change = await apply_outcome(session, state, row, now)
+            change = await apply_outcome(session, state, row, now, zone=zone)
             payload.update(
                 attempt=claimed.attempt,
                 verdict=outcome.verdict,

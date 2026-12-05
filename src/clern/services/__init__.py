@@ -45,7 +45,7 @@ from clern.services.errors import (
 from clern.services.events import EventKind
 from clern.services.listen import CompletionWatcher
 from clern.services.progress import MASTERY_PERCENT
-from clern.services.results import SubmissionSummary, SubmissionView
+from clern.services.results import ReviewNote, SubmissionSummary, SubmissionView
 from clern.services.views import RatingView, TaskView
 
 __all__ = [
@@ -64,6 +64,7 @@ __all__ = [
     "QueueFull",
     "RatingInput",
     "RatingView",
+    "ReviewNote",
     "RunInput",
     "ServiceError",
     "SolutionView",

@@ -18,10 +18,12 @@ from clern.db import models as db
 from clern.judge.questions import Answer, AnswerError, check_answer
 from clern.judge.result import PredictReference
 from clern.services.catalog import LoadedTask, load_task, read_rating
+from clern.services.days import Zone
 from clern.services.errors import Conflict, InputTooLarge, InvalidInput, QueueFull
 from clern.services.events import EventKind, record
 from clern.services.queue import QUEUED_CHANNEL, busy_count, lock_queue_limit, notify
 from clern.services.results import SubmissionView, build_submission_view
+from clern.services.review import review_note
 from clern.services.state import apply_outcome, can_rate, database_now, lock_state
 from clern.services.storage import storable_json
 from clern.services.views import (
@@ -200,7 +202,8 @@ async def _check_queue(session: AsyncSession, limit: int) -> None:
 async def _view(session: AsyncSession, loaded: LoadedTask, row: db.Submission) -> SubmissionView:
     await session.flush()
     await session.refresh(row)
-    return build_submission_view(row, loaded.version.version, loaded.stored)
+    note = await review_note(session, row.id) if row.status == "done" else None
+    return build_submission_view(row, loaded.version.version, loaded.stored, note)
 
 
 # --------------------------------------------------------------------------------------
@@ -285,8 +288,11 @@ async def run_custom(
         return await _view(session, loaded, row)
 
 
-async def answer(session: AsyncSession, task_id: int, given: Answer) -> SubmissionView:
-    """Check an answer to a question task at once and store it as the next attempt."""
+async def answer(
+    session: AsyncSession, task_id: int, given: Answer, *, zone: Zone = None
+) -> SubmissionView:
+    """Check an answer to a question task at once and store it as the next attempt. `zone`
+    is the learner's time zone for the review schedule (None: the system's local zone)."""
     async with session.begin():
         loaded = await load_task(session, task_id)
         task = loaded.stored.task
@@ -323,7 +329,7 @@ async def answer(session: AsyncSession, task_id: int, given: Answer) -> Submissi
         )
         session.add(row)
         await session.flush()
-        change = await apply_outcome(session, state, row, now)
+        change = await apply_outcome(session, state, row, now, zone=zone)
         record(
             session,
             EventKind.ANSWER_SUBMITTED,

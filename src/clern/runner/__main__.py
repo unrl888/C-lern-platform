@@ -25,6 +25,7 @@ async def run(settings: Settings) -> None:
         settings.database_url,
         poll_interval_s=settings.runner_poll_interval_s,
         job_timeout_s=settings.runner_job_timeout_s,
+        zone=settings.zone,
     )
     loop = asyncio.get_running_loop()
     main = asyncio.current_task()
