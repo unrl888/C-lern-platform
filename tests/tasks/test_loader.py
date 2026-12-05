@@ -289,11 +289,24 @@ class TestStructure:
 
     def test_unexpected_files_in_course_and_lesson(self, tree: Tree) -> None:
         tree.write("README.md", "x")
-        tree.write(f"{LESSON}/notes.md", "x")
+        tree.write(f"{LESSON}/README.md", "x")
         tree.write("lessons/stray.txt", "x")
         assert "a course directory may contain only" in tree.problem("README.md").message
-        assert "a lesson directory may contain only" in tree.problem(f"{LESSON}/notes.md").message
+        assert "a lesson directory may contain only" in tree.problem(f"{LESSON}/README.md").message
         assert "may contain only lesson directories" in tree.problem("lessons/stray.txt").message
+
+    def test_private_sources_and_notes_are_not_read(self, tree: Tree) -> None:
+        tree.write("sources/04-arrays.vtt", b"\xff not even UTF-8")
+        tree.write("sources/transcripts/04.txt", "x")
+        tree.write(f"{LESSON}/notes.md", b"\xff not even UTF-8")
+        tree.load()
+
+    def test_only_a_sources_directory_and_a_notes_file_are_private(self, tree: Tree) -> None:
+        tree.write("sources", "a file, not a directory")
+        tree.write(f"{LESSON}/notes.md/draft.md", "a directory, not a file")
+        assert "a course directory may contain only" in tree.problem("sources").message
+        message = tree.problem(f"{LESSON}/notes.md").message
+        assert message.startswith("unexpected directory; a lesson directory may contain only")
 
     def test_directory_name_without_number(self, tree: Tree) -> None:
         tree.write("lessons/basics/lesson.yaml", "title: x\n")

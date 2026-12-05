@@ -4,9 +4,11 @@ Layout (lessons and tasks are ordered by their numeric directory prefix)::
 
     <course-dir>/
       course.yaml
+      (sources/: the author's private material, not read)
       lessons/
         01-<lesson-id>/
           lesson.yaml
+          (notes.md: the author's private notes, not read)
           tasks/
             01-<task-id>/
               task.yaml
@@ -21,7 +23,7 @@ import difflib
 import os
 import re
 import types
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Union, cast, get_args, get_origin
@@ -57,6 +59,10 @@ LESSONS_DIR = "lessons"
 TASKS_DIR = "tasks"
 TESTS_DIR = "tests"
 WRONG_DIR = "wrong"
+SOURCES_DIR = "sources"
+"""The author's private material in a course directory (lecture subtitles); never read."""
+NOTES_FILE = "notes.md"
+"""The author's private notes in a lesson directory; never read."""
 
 YAML_LIMIT = INPUT_LIMIT
 """YAML files may carry inline test input, so they get the input limit."""
@@ -129,7 +135,7 @@ class _Loader:
         if not root.is_dir():
             self.report(root, "course directory does not exist")
             return None
-        entries = self.entries(root)
+        entries = _without_private(self.entries(root), SOURCES_DIR, Path.is_dir)
         self.unexpected(entries, {COURSE_FILE, LESSONS_DIR}, "a course directory")
 
         course: Course | None = None
@@ -164,7 +170,7 @@ class _Loader:
     def lesson(
         self, lesson_dir: Path, default_id: str, context: _Context, course: Course | None
     ) -> tuple[Lesson | None, _Context]:
-        entries = self.entries(lesson_dir)
+        entries = _without_private(self.entries(lesson_dir), NOTES_FILE, Path.is_file)
         self.unexpected(entries, {LESSON_FILE, TASKS_DIR}, "a lesson directory")
 
         lesson: Lesson | None = None
@@ -550,6 +556,16 @@ class _Loader:
                 ("type",),
                 "a function task needs 'user_function' introduced by this lesson or an earlier one",
             )
+
+
+def _without_private(
+    entries: Mapping[str, Path], name: str, is_kind: Callable[[Path], bool]
+) -> dict[str, Path]:
+    """`entries` without the author's private entry `name`, when it is of the right kind."""
+    path = entries.get(name)
+    if path is None or not is_kind(path):
+        return dict(entries)
+    return {key: value for key, value in entries.items() if key != name}
 
 
 # --------------------------------------------------------------------------------------
