@@ -35,6 +35,13 @@ SUBMISSION_KINDS = ("submit", "run", "answer")
 SUBMISSION_STATUSES = ("queued", "running", "done", "error")
 """`error` means the platform failed to process it; a wrong solution is `done`."""
 
+RATING_DIFFICULTIES = ("easy", "normal", "hard")
+"""How hard a task felt to the user: легко, нормально, сложно."""
+RATING_USEFULNESS = ("low", "normal", "high")
+"""How useful a task felt to the user: мало пользы, нормально, полезно."""
+RATING_COMMENT_LIMIT = 2000
+"""Longest comment on a task, in characters."""
+
 
 def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(value) for value in values)})"
@@ -178,6 +185,43 @@ class TaskState(Base):
         ForeignKey("submissions.id", ondelete="SET NULL")
     )
     """The `OK` submission with the fewest instructions (or, without counts, the first)."""
+
+
+class TaskRating(Base):
+    """How a task felt to the user, for the authors of the course: one row per task, the
+    latest answer. Every change is also an event (`task_rated`), so the history is kept."""
+
+    __tablename__ = "task_ratings"
+    __table_args__ = (
+        CheckConstraint(
+            f"difficulty IS NULL OR {_in('difficulty', RATING_DIFFICULTIES)}", name="difficulty"
+        ),
+        CheckConstraint(
+            f"usefulness IS NULL OR {_in('usefulness', RATING_USEFULNESS)}", name="usefulness"
+        ),
+        CheckConstraint(
+            f"comment IS NULL OR char_length(comment) BETWEEN 1 AND {RATING_COMMENT_LIMIT}",
+            name="comment_length",
+        ),
+        CheckConstraint(
+            "difficulty IS NOT NULL OR usefulness IS NOT NULL OR comment IS NOT NULL",
+            name="not_empty",
+        ),
+    )
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True
+    )
+    task_version_id: Mapped[int] = mapped_column(ForeignKey("task_versions.id", ondelete="CASCADE"))
+    """The version that was current when the rating was last changed."""
+    difficulty: Mapped[str | None] = mapped_column(Text)
+    """One of `RATING_DIFFICULTIES`, or NULL when not answered."""
+    usefulness: Mapped[str | None] = mapped_column(Text)
+    """One of `RATING_USEFULNESS`, or NULL when not answered."""
+    comment: Mapped[str | None] = mapped_column(Text)
+    """The user's own words, trimmed; NULL when there are none."""
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class Event(Base):

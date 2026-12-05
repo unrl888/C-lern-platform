@@ -23,6 +23,12 @@ def task_status(state: db.TaskState | None) -> TaskStatus:
     return "attempted" if state.attempts > 0 else "untouched"
 
 
+def can_rate(state: db.TaskState | None) -> bool:
+    """A task can be rated once the user has worked on it: after an attempt, or after
+    viewing the solution (a task given up on is the most useful one to hear about)."""
+    return state is not None and (state.attempts > 0 or state.solution_viewed_at is not None)
+
+
 async def database_now(session: AsyncSession) -> datetime:
     """The transaction's timestamp, the same clock as every server-side default."""
     now = await session.scalar(select(func.now()))

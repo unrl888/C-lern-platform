@@ -1,4 +1,4 @@
-"""User actions on the real schema: submit, run, answer, hints, solution."""
+"""User actions on the real schema: submit, run, answer, hints, solution, rating."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any
 
 import asyncpg
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -28,6 +29,7 @@ from clern.services import (
     InvalidInput,
     NotFound,
     QueueFull,
+    RatingInput,
     RunInput,
 )
 from clern.services.listen import driver_dsn
@@ -540,3 +542,167 @@ class TestSolution:
         with pytest.raises(InvalidInput, match="no_solution"):
             async with session_factory() as session:
                 await services.reveal_solution(session, seeded[FORMAT])
+
+
+# --------------------------------------------------------------------------------------
+# Rating
+# --------------------------------------------------------------------------------------
+
+
+async def rate(factory: Factory, task_id: int, **given: Any) -> services.RatingView:
+    async with factory() as session:
+        return await services.rate_task(session, task_id, RatingInput(**given))
+
+
+async def ratings(factory: Factory) -> list[db.TaskRating]:
+    async with factory() as session:
+        return list((await session.scalars(select(db.TaskRating))).all())
+
+
+async def new_version(factory: Factory, task_id: int) -> None:
+    """Make a copy of the task's current version the current one, as a changed import would."""
+    async with factory() as session, session.begin():
+        task = await session.get(db.Task, task_id)
+        assert task is not None
+        assert task.current_version_id is not None
+        current = await session.get(db.TaskVersion, task.current_version_id)
+        assert current is not None
+        row = db.TaskVersion(
+            task_id=task_id,
+            version=current.version + 1,
+            content_hash=current.content_hash + "-next",
+            spec=current.spec,
+            reference=current.reference,
+        )
+        session.add(row)
+        await session.flush()
+        task.current_version_id = row.id
+
+
+class TestRating:
+    async def test_needs_an_attempt_or_a_look_at_the_solution(
+        self, session_factory: Factory, seeded: Seeded
+    ) -> None:
+        async with session_factory() as session:
+            await services.open_task(session, seeded[RECURSIVE_SUM])  # opening is not enough
+        for name in (RECURSIVE_SUM, SECONDS):
+            with pytest.raises(Conflict, match="not_attempted"):
+                await rate(session_factory, seeded[name], difficulty="hard")
+        assert await ratings(session_factory) == []
+        assert await events(session_factory, "task_rated") == []
+
+        await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="1"))
+        assert (await rate(session_factory, seeded[RECURSIVE_SUM], difficulty="hard")).difficulty
+        async with session_factory() as session:
+            await services.reveal_solution(session, seeded[SECONDS])
+        view = await rate(session_factory, seeded[SECONDS], usefulness="low")
+        assert (view.difficulty, view.usefulness) == (None, "low")
+        (_, given_up) = await events(session_factory, "task_rated")
+        assert given_up.payload["attempts"] == 0
+        assert given_up.payload["solution_viewed"] is True
+
+    async def test_rated_then_changed_then_saved_unchanged(
+        self, session_factory: Factory, seeded: Seeded
+    ) -> None:
+        task_id = seeded[RECURSIVE_SUM]
+        await answer(session_factory, task_id, ShortAnswer(text="1"))
+        first = await rate(session_factory, task_id, difficulty="hard")
+        assert (first.task_id, first.version) == (task_id, 1)
+        assert (first.difficulty, first.usefulness, first.comment) == ("hard", None, None)
+        assert first.created_at == first.updated_at
+
+        # A rating replaces the previous one as a whole; the comment is trimmed.
+        changed = await rate(
+            session_factory, task_id, usefulness="high", comment="  Мало примеров.\n "
+        )
+        assert (changed.difficulty, changed.usefulness) == (None, "high")
+        assert changed.comment == "Мало примеров."
+        assert changed.created_at == first.created_at
+        assert changed.updated_at > first.updated_at
+
+        # The same answers again write nothing, not even an event.
+        again = await rate(session_factory, task_id, usefulness="high", comment="Мало примеров.")
+        assert again == changed
+        assert len(await ratings(session_factory)) == 1
+
+        rated = await events(session_factory, "task_rated")
+        common = {"type": "short", "version": 1, "solved": False, "attempts": 1}
+        assert [event.payload for event in rated] == [
+            {
+                **common,
+                "difficulty": "hard",
+                "usefulness": None,
+                "comment": None,
+                "first": True,
+                "solution_viewed": False,
+            },
+            {
+                **common,
+                "difficulty": None,
+                "usefulness": "high",
+                "comment": "Мало примеров.",
+                "first": False,
+                "solution_viewed": False,
+            },
+        ]
+        assert {event.task_id for event in rated} == {task_id}
+
+        async with session_factory() as session:
+            view = await services.task_view(session, task_id)
+        assert view.can_rate
+        assert view.rating == changed
+
+    async def test_a_solved_task(self, session_factory: Factory, seeded: Seeded) -> None:
+        await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="1"))
+        await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="10"))
+        await rate(session_factory, seeded[RECURSIVE_SUM], difficulty="normal", usefulness="high")
+        (event,) = await events(session_factory, "task_rated")
+        assert (event.payload["solved"], event.payload["attempts"]) == (True, 2)
+
+    async def test_refusals_write_nothing(self, session_factory: Factory, seeded: Seeded) -> None:
+        task_id = seeded[RECURSIVE_SUM]
+        await answer(session_factory, task_id, ShortAnswer(text="1"))
+        with pytest.raises(InvalidInput, match="empty_rating"):
+            await rate(session_factory, task_id)
+        with pytest.raises(InvalidInput, match="empty_rating"):
+            await rate(session_factory, task_id, comment=" \n\t ")
+        with pytest.raises(InputTooLarge) as too_large:
+            await rate(session_factory, task_id, comment="я" * 2001)
+        assert too_large.value.params == {"what": "comment", "size": 2001, "limit": 2000}
+        with pytest.raises(InvalidInput, match="nul_character"):
+            await rate(session_factory, task_id, difficulty="easy", comment="a\x00b")
+        with pytest.raises(InvalidInput, match="invalid_unicode"):
+            await rate(session_factory, task_id, comment="\ud800")
+        with pytest.raises(NotFound):
+            await rate(session_factory, 999_999, difficulty="easy")
+        for wrong in ({"difficulty": "very"}, {"usefulness": "hard"}, {"stars": 5}):
+            with pytest.raises(ValidationError):
+                RatingInput(**wrong)
+        assert await ratings(session_factory) == []
+        assert await events(session_factory, "task_rated") == []
+
+        # The limit counts characters: 2000 letters of two bytes each fit.
+        view = await rate(session_factory, task_id, comment=" " + "я" * 2000 + " ")
+        assert view.comment == "я" * 2000
+
+    async def test_keeps_the_version_it_was_given_for(
+        self, session_factory: Factory, seeded: Seeded
+    ) -> None:
+        task_id = seeded[RECURSIVE_SUM]
+        await answer(session_factory, task_id, ShortAnswer(text="1"))
+        await rate(session_factory, task_id, difficulty="easy")
+        await new_version(session_factory, task_id)
+        async with session_factory() as session:
+            view = await services.task_view(session, task_id)
+        assert (view.version, view.rating and view.rating.version) == (2, 1)
+        # Saving the same answers does not move the rating to the new version...
+        assert (await rate(session_factory, task_id, difficulty="easy")).version == 1
+        # ...changing them does.
+        assert (await rate(session_factory, task_id, difficulty="hard")).version == 2
+        async with session_factory() as session:
+            stored = await session.scalar(
+                select(db.TaskVersion.version).join(
+                    db.TaskRating, db.TaskRating.task_version_id == db.TaskVersion.id
+                )
+            )
+        assert stored == 2

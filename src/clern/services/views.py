@@ -28,12 +28,16 @@ first; what the user sees is the shuffled order.
 The order is shuffled with a seed made of the task version and
 the number of attempts so far: stable across page reloads, different after an attempt. A
 shuffle that would show the solution order is redone.
+
+The user's own rating of the task (`RatingView`) is built the same way, field by field
+from its row: what the user said, and the number of the task version they said it about.
 """
 
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -43,7 +47,7 @@ from clern.judge.checkers import CheckerSpec
 from clern.judge.questions import match_right_items, predict_choices
 from clern.judge.result import PredictReference, ReferenceData
 from clern.judge.rules import Rules
-from clern.services.state import TaskStatus, task_status
+from clern.services.state import TaskStatus, can_rate, task_status
 from clern.tasks.models import (
     ChoiceTask,
     CodeTaskBase,
@@ -60,6 +64,12 @@ SHUFFLE_TRIES = 20
 """Reshuffles allowed when a shuffle would show the solution order."""
 TEXT_LIMIT = 64 * 1024
 """Visible test inputs and outputs are cut to this many characters."""
+
+type FeltDifficulty = Literal["easy", "normal", "hard"]
+"""How hard a task felt: легко, нормально, сложно (`clern.db.models.RATING_DIFFICULTIES`)."""
+type FeltUsefulness = Literal["low", "normal", "high"]
+"""How useful a task felt: мало пользы, нормально, полезно
+(`clern.db.models.RATING_USEFULNESS`)."""
 
 
 class _Model(BaseModel):
@@ -141,6 +151,19 @@ class Progress(_Model):
     best_submission_id: int | None
 
 
+class RatingView(_Model):
+    """How the task felt to the user, as they last said it. Either answer may be missing."""
+
+    task_id: int
+    difficulty: FeltDifficulty | None
+    usefulness: FeltUsefulness | None
+    comment: str | None
+    version: int
+    """The number of the task version that was current when the rating last changed."""
+    created_at: datetime
+    updated_at: datetime
+
+
 class TaskView(_Model):
     id: int
     slug: str
@@ -162,6 +185,10 @@ class TaskView(_Model):
     solution_available: bool
     """Whether `reveal_solution` can show a reference solution (code tasks)."""
     progress: Progress
+    can_rate: bool = False
+    """Whether `rate_task` takes a rating: after an attempt or a look at the solution."""
+    rating: RatingView | None = None
+    """The user's rating of the task, if they gave one."""
     code: CodeSection | None = None
     fill: FillSection | None = None
     parsons: ParsonsSection | None = None
@@ -229,8 +256,10 @@ def build_task_view(
     version: db.TaskVersion,
     stored: StoredTask,
     state: db.TaskState | None,
+    rating: RatingView | None = None,
 ) -> TaskView:
-    """The public view of `version` (the task's content) for the user in `state`."""
+    """The public view of `version` (the task's content) for the user in `state`, with the
+    user's `rating` of the task."""
     task = stored.task
     attempts = state.attempts if state is not None else 0
     revealed = min(state.hints_revealed if state is not None else 0, len(task.hints))
@@ -288,6 +317,8 @@ def build_task_view(
             solution_viewed_at=state.solution_viewed_at if state else None,
             best_submission_id=state.best_submission_id if state else None,
         ),
+        can_rate=can_rate(state),
+        rating=rating,
         code=code,
         fill=fill,
         parsons=parsons,
@@ -295,6 +326,35 @@ def build_task_view(
         options=options,
         match=match,
     )
+
+
+def build_rating_view(row: db.TaskRating, version: int) -> RatingView:
+    """The view of a stored rating; `version` is the number of its `task_version_id`."""
+    return RatingView(
+        task_id=row.task_id,
+        difficulty=_felt_difficulty(row.difficulty),
+        usefulness=_felt_usefulness(row.usefulness),
+        comment=row.comment,
+        version=version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _felt_difficulty(value: str | None) -> FeltDifficulty | None:
+    match value:
+        case "easy" | "normal" | "hard":
+            return value
+        case _:
+            return None
+
+
+def _felt_usefulness(value: str | None) -> FeltUsefulness | None:
+    match value:
+        case "low" | "normal" | "high":
+            return value
+        case _:
+            return None
 
 
 def _code_section(task: CodeTaskBase, reference: ReferenceData) -> CodeSection:

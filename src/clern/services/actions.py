@@ -1,5 +1,5 @@
 """User actions: submitting code, running it on one's own input, answering a question,
-revealing a hint, revealing the solution.
+revealing a hint, revealing the solution, rating a task.
 
 Each function is one transaction on a session that is not in one already, and writes the
 matching event in it. Input is validated before anything is written; a refusal raises a
@@ -17,14 +17,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from clern.db import models as db
 from clern.judge.questions import Answer, AnswerError, check_answer
 from clern.judge.result import PredictReference
-from clern.services.catalog import LoadedTask, load_task
+from clern.services.catalog import LoadedTask, load_task, read_rating
 from clern.services.errors import Conflict, InputTooLarge, InvalidInput, QueueFull
 from clern.services.events import EventKind, record
 from clern.services.queue import QUEUED_CHANNEL, busy_count, lock_queue_limit, notify
 from clern.services.results import SubmissionView, build_submission_view
-from clern.services.state import apply_outcome, database_now, lock_state
+from clern.services.state import apply_outcome, can_rate, database_now, lock_state
 from clern.services.storage import storable_json
-from clern.services.views import parsons_blocks
+from clern.services.views import (
+    FeltDifficulty,
+    FeltUsefulness,
+    RatingView,
+    build_rating_view,
+    parsons_blocks,
+)
 from clern.tasks.models import (
     INPUT_LIMIT,
     SOURCE_LIMIT,
@@ -82,6 +88,16 @@ class SolutionView(_Model):
     first_viewed_at: datetime
 
 
+class RatingInput(_Model):
+    """How a task felt. Any of the three may be left out, but not all of them; a rating
+    replaces the previous one as a whole. The comment is trimmed, at most
+    `clern.db.models.RATING_COMMENT_LIMIT` characters; an empty one counts as none."""
+
+    difficulty: FeltDifficulty | None = None
+    usefulness: FeltUsefulness | None = None
+    comment: str | None = None
+
+
 # --------------------------------------------------------------------------------------
 # Input checks
 # --------------------------------------------------------------------------------------
@@ -97,6 +113,22 @@ def _check_text(what: str, text: str, limit: int) -> None:
         raise InputTooLarge(what, size, limit)
     if "\x00" in text:
         raise InvalidInput("nul_character", field=what)
+
+
+def _comment(text: str | None) -> str | None:
+    """A rating's comment as stored: trimmed, None when empty. Limited in characters."""
+    if text is None:
+        return None
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise InvalidInput("invalid_unicode", field="comment") from None
+    if "\x00" in text:
+        raise InvalidInput("nul_character", field="comment")
+    text = text.strip()
+    if len(text) > db.RATING_COMMENT_LIMIT:
+        raise InputTooLarge("comment", len(text), db.RATING_COMMENT_LIMIT)
+    return text or None
 
 
 def _expected_field(task: CodeTask) -> str:
@@ -363,3 +395,54 @@ async def reveal_solution(session: AsyncSession, task_id: int) -> SolutionView:
             source=task.reference_source,
             first_viewed_at=state.solution_viewed_at,
         )
+
+
+async def rate_task(session: AsyncSession, task_id: int, given: RatingInput) -> RatingView:
+    """Rate a task, or change its rating, against the task's current version.
+
+    Only a task the user has worked on can be rated (`clern.services.state.can_rate`),
+    else `Conflict("not_attempted")`; a rating with nothing in it is `empty_rating`. A
+    save that changes nothing writes nothing, not even an event, and keeps the version
+    the rating was given for.
+    """
+    comment = _comment(given.comment)
+    if given.difficulty is None and given.usefulness is None and comment is None:
+        raise InvalidInput("empty_rating")
+    async with session.begin():
+        loaded = await load_task(session, task_id)
+        # The state's lock orders every change of the task, the rating's included.
+        state = await lock_state(session, task_id)
+        if not can_rate(state):
+            raise Conflict("not_attempted", task_id=task_id)
+        row = await session.get(db.TaskRating, task_id, populate_existing=True)
+        answers = (given.difficulty, given.usefulness, comment)
+        if row is not None and (row.difficulty, row.usefulness, row.comment) == answers:
+            current = await read_rating(session, task_id)
+            assert current is not None
+            return current
+        now = await database_now(session)
+        first = row is None
+        if row is None:
+            row = db.TaskRating(task_id=task_id, created_at=now)
+            session.add(row)
+        row.task_version_id = loaded.version.id
+        row.difficulty, row.usefulness, row.comment = answers
+        row.updated_at = now
+        record(
+            session,
+            EventKind.TASK_RATED,
+            {
+                "type": loaded.stored.task.type,
+                "version": loaded.version.version,
+                "difficulty": given.difficulty,
+                "usefulness": given.usefulness,
+                "comment": comment,
+                "first": first,
+                "solved": state.solved_at is not None,
+                "attempts": state.attempts,
+                "solution_viewed": state.solution_viewed_at is not None,
+            },
+            task_id=task_id,
+        )
+        await session.flush()
+        return build_rating_view(row, loaded.version.version)

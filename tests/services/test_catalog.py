@@ -1,4 +1,5 @@
-"""Reading on the real schema: courses, outlines, task views, submissions, history."""
+"""Reading on the real schema: courses, outlines (with closed and current lessons), task
+views, submissions, history."""
 
 from __future__ import annotations
 
@@ -26,7 +27,9 @@ from .support import (
     BINARY,
     DIGIT_SUM,
     FORMAT,
+    INTEGER_DIVISION,
     RECURSIVE_SUM,
+    SECONDS,
     SUM_TO_N,
     Seeded,
     demo_tasks,
@@ -80,11 +83,22 @@ async def finish_with(factory: Factory, submission_id: int, result: JudgeResult)
 # --------------------------------------------------------------------------------------
 
 
+async def mark_solved(factory: Factory, *task_ids: int) -> None:
+    async with factory() as session, session.begin():
+        for task_id in task_ids:
+            session.add(
+                db.TaskState(task_id=task_id, attempts=1, solved_at=func.now(), solved_attempt=1)
+            )
+
+
 async def test_list_courses_counts_progress(session_factory: Factory, seeded: Seeded) -> None:
     async with session_factory() as session:
         (course,) = await services.list_courses(session)
     assert (course.id, course.slug, course.std) == (seeded.course_id, "demo", "c99")
     assert (course.lessons, course.tasks, course.attempted, course.solved) == (3, 12, 0, 0)
+    async with session_factory() as session:
+        first_lesson = (await services.course_outline(session, course.id)).lessons[0].id
+    assert (course.lessons_closed, course.current_lesson_id) == (0, first_lesson)
 
     await answer(session_factory, seeded[FORMAT], ChoiceAnswer(option=0))
     await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="1"))
@@ -139,6 +153,72 @@ async def test_outline_hides_archived_lessons_and_tasks(
     assert [lesson.slug for lesson in outline.lessons] == ["input-output", "conditions-and-loops"]
     assert "average" not in [task.slug for task in outline.lessons[0].tasks]
     assert (course.lessons, course.tasks) == (2, 7)
+
+
+async def test_a_lesson_closes_at_80_percent(session_factory: Factory, seeded: Seeded) -> None:
+    async def outline() -> services.CourseOutline:
+        async with session_factory() as session:
+            return await services.course_outline(session, seeded.course_id)
+
+    def progress(lesson: services.LessonOutline) -> tuple[int, int, int, bool]:
+        return (lesson.solved, lesson.required, lesson.remaining, lesson.closed)
+
+    found = await outline()
+    first, second, _ = found.lessons
+    # 80 % of 4 tasks, rounded up: all 4.
+    assert progress(first) == (0, 4, 4, False)
+    assert found.current_lesson_id == first.id
+
+    await mark_solved(session_factory, seeded[INTEGER_DIVISION], seeded[FORMAT], seeded[SECONDS])
+    found = await outline()
+    assert progress(found.lessons[0]) == (3, 4, 1, False)  # 75 %
+    assert found.current_lesson_id == first.id
+
+    # Solving in a later lesson does not move the current one.
+    await mark_solved(session_factory, seeded[BINARY])
+    assert (await outline()).current_lesson_id == first.id
+
+    await mark_solved(session_factory, seeded[AVERAGE])
+    found = await outline()
+    assert progress(found.lessons[0]) == (4, 4, 0, True)
+    assert found.current_lesson_id == second.id
+    assert progress(found.lessons[2]) == (1, 4, 3, False)
+    async with session_factory() as session:
+        (course,) = await services.list_courses(session)
+    assert (course.lessons_closed, course.current_lesson_id) == (1, second.id)
+
+
+async def test_archived_tasks_do_not_count_and_empty_lessons_are_skipped(
+    session_factory: Factory, seeded: Seeded
+) -> None:
+    # Lesson 1 without `average`: 3 tasks, all 3 needed; `average` solved does not count.
+    await archive_task(session_factory, seeded[AVERAGE])
+    await mark_solved(
+        session_factory, seeded[AVERAGE], seeded[INTEGER_DIVISION], seeded[FORMAT], seeded[SECONDS]
+    )
+    # Lesson 2 without tasks at all.
+    async with session_factory() as session, session.begin():
+        lesson_id = await session.scalar(
+            select(db.Lesson.id).where(db.Lesson.slug == "conditions-and-loops")
+        )
+        await session.execute(
+            update(db.Task).where(db.Task.lesson_id == lesson_id).values(archived_at=func.now())
+        )
+    async with session_factory() as session:
+        outline = await services.course_outline(session, seeded.course_id)
+        (course,) = await services.list_courses(session)
+    first, empty, third = outline.lessons
+    assert (len(first.tasks), first.solved, first.required, first.closed) == (3, 3, 3, True)
+    assert (empty.tasks, empty.required, empty.closed) == ([], 0, False)
+    assert outline.current_lesson_id == third.id
+    assert (course.lessons_closed, course.current_lesson_id) == (1, third.id)
+
+    await mark_solved(session_factory, *(seeded[name] for name in TASKS if "functions/" in name))
+    async with session_factory() as session:
+        outline = await services.course_outline(session, seeded.course_id)
+        (course,) = await services.list_courses(session)
+    assert outline.current_lesson_id is None
+    assert (course.lessons_closed, course.current_lesson_id) == (2, None)
 
 
 async def test_unknown_course(session_factory: Factory) -> None:

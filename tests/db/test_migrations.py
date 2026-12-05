@@ -72,6 +72,7 @@ async def test_upgrade_head_on_an_empty_database_creates_events(empty_database: 
         "events",
         "lessons",
         "submissions",
+        "task_ratings",
         "task_states",
         "task_versions",
         "tasks",
@@ -127,6 +128,53 @@ async def test_downgrade_to_base_removes_events(migrated_database: str) -> None:
     schema = await reflect(migrated_database)
     assert schema["tables"] == {"alembic_version"}
     assert schema["versions"] == []
+
+
+@pytest.mark.db
+async def test_task_ratings_check_what_is_stored_and_come_and_go(migrated_database: str) -> None:
+    def ratings(connection: Connection) -> dict[str, Any] | None:
+        inspector = inspect(connection)
+        if "task_ratings" not in inspector.get_table_names():
+            return None
+        return {
+            "checks": {
+                check["name"]: check["sqltext"]
+                for check in inspector.get_check_constraints("task_ratings")
+            },
+            "pk": inspector.get_pk_constraint("task_ratings")["constrained_columns"],
+            "foreign_keys": {
+                fk["name"]: (fk["referred_table"], fk["options"].get("ondelete"))
+                for fk in inspector.get_foreign_keys("task_ratings")
+            },
+        }
+
+    async def read() -> dict[str, Any] | None:
+        engine = create_async_engine(migrated_database, poolclass=NullPool)
+        try:
+            async with engine.connect() as connection:
+                return await connection.run_sync(ratings)
+        finally:
+            await engine.dispose()
+
+    found = await read()
+    assert found is not None
+    assert found["pk"] == ["task_id"]
+    assert set(found["checks"]) == {
+        "ck_task_ratings_difficulty",
+        "ck_task_ratings_usefulness",
+        "ck_task_ratings_comment_length",
+        "ck_task_ratings_not_empty",
+    }
+    assert "2000" in found["checks"]["ck_task_ratings_comment_length"]
+    assert found["foreign_keys"] == {
+        "fk_task_ratings_task_id_tasks": ("tasks", "CASCADE"),
+        "fk_task_ratings_task_version_id_task_versions": ("task_versions", "CASCADE"),
+    }
+
+    await run_alembic(migrated_database, command.downgrade, "-1")
+    assert await read() is None
+    await run_alembic(migrated_database, command.upgrade, "head")
+    assert await read() is not None
 
 
 @pytest.mark.db

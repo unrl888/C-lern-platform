@@ -36,6 +36,11 @@ class EventKind(StrEnum):
     """The next hint was opened. `{type, version, hint, total, solved}`; `hint` is 1-based."""
     SOLUTION_VIEWED = "solution_viewed"
     """The reference solution was shown. `{type, version, first, solved, attempts}`."""
+    TASK_RATED = "task_rated"
+    """The user rated the task or changed the rating. `{type, version, difficulty,
+    usefulness, comment, first, solved, attempts, solution_viewed}`: the rating as it is
+    now (absent answers are null); `first` for the first rating of the task; the rest is
+    where the user stood. A save that changes nothing writes no event."""
     SUBMISSION_REQUEUED = "submission_requeued"
     """The runner found a submission left `running` by a crashed runner and queued it
     again. `{kind, reason}`."""

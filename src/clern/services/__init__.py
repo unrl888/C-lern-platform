@@ -11,9 +11,11 @@ and judged by the runner (`clern.runner`), a separate process.
 from clern.services.actions import (
     CodeInput,
     HintsView,
+    RatingInput,
     RunInput,
     SolutionView,
     answer,
+    rate_task,
     reveal_hint,
     reveal_solution,
     run_custom,
@@ -42,10 +44,12 @@ from clern.services.errors import (
 )
 from clern.services.events import EventKind
 from clern.services.listen import CompletionWatcher
+from clern.services.progress import MASTERY_PERCENT
 from clern.services.results import SubmissionSummary, SubmissionView
-from clern.services.views import TaskView
+from clern.services.views import RatingView, TaskView
 
 __all__ = [
+    "MASTERY_PERCENT",
     "CodeInput",
     "CompletionWatcher",
     "Conflict",
@@ -58,6 +62,8 @@ __all__ = [
     "LessonOutline",
     "NotFound",
     "QueueFull",
+    "RatingInput",
+    "RatingView",
     "RunInput",
     "ServiceError",
     "SolutionView",
@@ -70,6 +76,7 @@ __all__ = [
     "get_submission",
     "list_courses",
     "open_task",
+    "rate_task",
     "reveal_hint",
     "reveal_solution",
     "run_custom",
