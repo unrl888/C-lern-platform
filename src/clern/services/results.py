@@ -117,6 +117,9 @@ class PublicJudgeResult(_Model):
     efficiency: Efficiency | None
     error: str | None
     duration_ms: float
+    reference_efficiency: Efficiency | None = None
+    """The reference solution's `efficiency` on the same tests, measured at import, for
+    comparison; None when the task version does not load."""
 
 
 class PublicRunResult(_Model):
@@ -302,6 +305,7 @@ def public_answer_result(result: AnswerResult) -> PublicAnswerResult:
 
 
 def _public_judge_result(result: JudgeResult, stored: StoredTask | None) -> PublicJudgeResult:
+    reference = stored.reference if stored is not None else None
     return PublicJudgeResult(
         verdict=result.verdict,
         phase=result.phase,
@@ -314,6 +318,7 @@ def _public_judge_result(result: JudgeResult, stored: StoredTask | None) -> Publ
         efficiency=result.efficiency,
         error=result.error,
         duration_ms=result.duration_ms,
+        reference_efficiency=reference.efficiency if isinstance(reference, ReferenceData) else None,
     )
 
 
