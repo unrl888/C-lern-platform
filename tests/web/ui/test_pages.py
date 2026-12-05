@@ -1,6 +1,6 @@
 """The HTML interface: every page and task type renders, and the flows work end to end
-(submit, run, answer, hints, solution, history), with and without htmx; the result
-fragment shows every verdict and state."""
+(submit, run, answer, hints, solution, rating, history), with and without htmx; the result
+fragment shows every verdict and state; the course shows closed and current lessons."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from clern import services
 from clern.db import models as db
@@ -100,14 +100,42 @@ async def task_view(factory: Factory, task_id: int) -> TaskView:
         return await services.task_view(session, task_id)
 
 
+async def lesson_ids(factory: Factory) -> list[int]:
+    async with factory() as session:
+        query = select(db.Lesson.id).order_by(db.Lesson.position)
+        return list((await session.scalars(query)).all())
+
+
+async def mark_solved(factory: Factory, *names: str, seeded: Seeded) -> None:
+    async with factory() as session, session.begin():
+        for name in names:
+            session.add(
+                db.TaskState(
+                    task_id=seeded[name], attempts=1, solved_at=func.now(), solved_attempt=1
+                )
+            )
+
+
 # --------------------------------------------------------------------------------------
 # Pages
 # --------------------------------------------------------------------------------------
 
 
-async def test_home_goes_to_the_only_course(client: httpx.AsyncClient, seeded: Seeded) -> None:
+async def test_home_goes_to_the_current_lesson_of_the_only_course(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    first, second, _ = await lesson_ids(session_factory)
     response = await client.get("/")
     assert response.status_code == 303
+    assert response.headers["location"] == f"/courses/{seeded.course_id}#lesson-{first}"
+
+    await mark_solved(session_factory, *ALL_TASKS[:4], seeded=seeded)
+    response = await client.get("/")
+    assert response.headers["location"] == f"/courses/{seeded.course_id}#lesson-{second}"
+
+    # Every lesson closed: the course page from the top.
+    await mark_solved(session_factory, *ALL_TASKS[4:], seeded=seeded)
+    response = await client.get("/")
     assert response.headers["location"] == f"/courses/{seeded.course_id}"
 
 
@@ -122,6 +150,11 @@ async def test_home_lists_several_courses(
     assert "Демо-курс" in found.text
     assert "Второй курс" in found.text
     assert found.find("a", href=f"/courses/{seeded.course_id}")
+    first = (await lesson_ids(session_factory))[0]
+    (link,) = found.find("a", href=f"/courses/{seeded.course_id}#lesson-{first}")
+    assert link.attrs["href"].endswith(f"#lesson-{first}")
+    assert "К текущему уроку" in found.text
+    assert "закрыто 0" in found.text
 
 
 async def test_course_page(client: httpx.AsyncClient, seeded: Seeded) -> None:
@@ -133,6 +166,43 @@ async def test_course_page(client: httpx.AsyncClient, seeded: Seeded) -> None:
         assert words in found.text
     assert "Решено 0 из 12" in found.text.replace("\xa0", " ")
     assert found.find("progress")
+
+
+async def test_course_page_shows_closed_and_current_lessons(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    first, second, _ = await lesson_ids(session_factory)
+    found = await page(client, f"/courses/{seeded.course_id}")
+    text = found.text.replace("\xa0", " ")
+    assert W.MASTERY_NOTE.replace("\xa0", " ") in text
+    assert "закрыто уроков: 0 из 3" in text
+    (current,) = found.find("section", class_="lesson--current")
+    assert current.attrs["aria-labelledby"] == f"lesson-{first}"
+    assert found.find("a", href=f"#lesson-{first}")
+    assert "Чтобы закрыть урок, решите ещё 4 задачи: нужно 4 из 4." in text
+    assert not found.find("section", class_="lesson--closed")
+
+    # 3 of 4 is 75 %: still open, one task to go.
+    await mark_solved(session_factory, *ALL_TASKS[:3], seeded=seeded)
+    text = (await page(client, f"/courses/{seeded.course_id}")).text.replace("\xa0", " ")
+    assert "решите ещё 1 задачу: нужно 4 из 4" in text
+
+    await mark_solved(session_factory, ALL_TASKS[3], seeded=seeded)
+    found = await page(client, f"/courses/{seeded.course_id}")
+    text = found.text.replace("\xa0", " ")
+    (closed,) = found.find("section", class_="lesson--closed")
+    assert closed.attrs["aria-labelledby"] == f"lesson-{first}"
+    (current,) = found.find("section", class_="lesson--current")
+    assert current.attrs["aria-labelledby"] == f"lesson-{second}"
+    assert "Урок закрыт" in text
+    assert "Текущий урок: 2. Условия и циклы" in text
+    assert "закрыто уроков: 1 из 3" in text
+
+    await mark_solved(session_factory, *ALL_TASKS[4:], seeded=seeded)
+    found = await page(client, f"/courses/{seeded.course_id}")
+    assert len(found.find("section", class_="lesson--closed")) == 3
+    assert not found.find("section", class_="lesson--current")
+    assert "Все уроки закрыты" in found.text
 
 
 async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded) -> None:
@@ -265,7 +335,7 @@ async def test_submit_with_htmx_returns_the_pending_fragment(
         client.get(f"/submissions/{number}/result?wait=10", headers=HTMX), finish()
     )
     assert waited.status_code == 200
-    assert waited.headers["hx-trigger"] == "clern-attempts-changed"
+    assert waited.headers["hx-trigger"] == "clern-attempts-changed, clern-task-solved"
     assert W.VERDICTS["OK"].title in parse(waited.text).text
 
     attempts = await client.get(f"/tasks/{seeded[AVERAGE]}/attempts", headers=HTMX)
@@ -476,8 +546,12 @@ async def test_answer_with_htmx(client: httpx.AsyncClient, seeded: Seeded) -> No
         client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "10"}, htmx=True
     )
     assert response.status_code == 200
-    assert response.headers["hx-trigger"] == "clern-attempts-changed"
+    assert response.headers["hx-trigger"] == "clern-attempts-changed, clern-task-solved"
     assert W.ANSWER_VERDICTS["OK"].title in parse(response.text).text
+    wrong = await post_form(
+        client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "9"}, htmx=True
+    )
+    assert wrong.headers["hx-trigger"] == "clern-attempts-changed"
 
 
 @pytest.mark.parametrize(
@@ -569,6 +643,7 @@ async def test_solution_behind_a_confirmation(
 
     fragment = await post_form(client, f"/tasks/{seeded[AVERAGE]}/solution", htmx=True)
     assert fragment.status_code == 200
+    assert fragment.headers["hx-trigger"] == "clern-solution-viewed"
     assert marker in parse(fragment.text).text
 
 
@@ -578,6 +653,147 @@ async def test_no_solution_for_questions(client: httpx.AsyncClient, seeded: Seed
     response = await post_form(client, f"/tasks/{seeded[FORMAT]}/solution", htmx=True)
     assert response.status_code == 422
     assert W.INVALID_INPUT["no_solution"] in parse(response.text).text
+
+
+# --------------------------------------------------------------------------------------
+# Rating
+# --------------------------------------------------------------------------------------
+
+
+async def test_rating_appears_once_the_task_is_worked_on(
+    client: httpx.AsyncClient, seeded: Seeded
+) -> None:
+    task_id = seeded[RECURSIVE_SUM]
+    fresh = await page(client, f"/tasks/{task_id}")
+    (slot,) = fresh.find(id="rating")
+    assert "hidden" in slot.attrs
+    assert slot.attrs["hx-get"] == f"/tasks/{task_id}/rating"
+    assert "clern-attempts-changed from:body" in slot.attrs["hx-trigger"]
+    assert "clern-solution-viewed from:body" in slot.attrs["hx-trigger"]
+    assert not fresh.find("form", action=f"/tasks/{task_id}/rating")
+    early = await post_form(client, f"/tasks/{task_id}/rating", {"difficulty": "easy"})
+    assert early.status_code == 409
+    assert W.CONFLICTS["not_attempted"] in parse(early.text).text
+
+    # A wrong answer: the rating is there, folded into one line.
+    await post_form(client, f"/tasks/{task_id}/answer", {"text": "1"})
+    for found in (
+        await page(client, f"/tasks/{task_id}"),
+        parse((await client.get(f"/tasks/{task_id}/rating", headers=HTMX)).text),
+    ):
+        (panel,) = found.find("section", id="rating")
+        assert "rating--folded" in panel.attrs["class"]
+        assert panel.attrs["hx-trigger"] == "clern-task-solved from:body"
+        assert found.find("details", class_="rating__fold")
+        assert "Оценить задачу" in found.text
+        assert found.find("form", action=f"/tasks/{task_id}/rating")
+
+
+async def test_rating_without_javascript(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    task_id = seeded[RECURSIVE_SUM]
+    await post_form(client, f"/tasks/{task_id}/answer", {"text": "10"})
+    solved = await page(client, f"/tasks/{task_id}")
+    (panel,) = solved.find("section", id="rating")
+    assert "hx-get" not in panel.attrs  # open for good
+    assert "Как вам задача?" in solved.text
+    for label in (*W.FELT_DIFFICULTY.values(), *W.FELT_USEFULNESS.values()):
+        assert label in solved.text
+    (form,) = solved.find("form", action=f"/tasks/{task_id}/rating")
+    assert form.attrs["method"] == "post"
+    assert len(solved.find("input", type="radio", name="difficulty")) == 3
+    assert len(solved.find("input", type="radio", name="usefulness")) == 3
+    assert not solved.find("input", type="radio", checked="")
+
+    response = await post_form(
+        client,
+        f"/tasks/{task_id}/rating",
+        {"difficulty": "hard", "usefulness": "", "comment": "  Задача на рекурсию\r\n"},
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/tasks/{task_id}#rating"
+    rated = await page(client, f"/tasks/{task_id}")
+    (checked,) = rated.find("input", type="radio", checked="")
+    assert (checked.attrs["name"], checked.attrs["value"]) == ("difficulty", "hard")
+    assert rated.find("details", class_="rating__comment", open="")
+    assert "Задача на рекурсию" in rated.text
+    assert "Оценка сохранена" in rated.text
+    view = await task_view(session_factory, task_id)
+    assert view.rating is not None
+    assert (view.rating.difficulty, view.rating.usefulness) == ("hard", None)
+    assert view.rating.comment == "Задача на рекурсию"
+    assert (await event_kinds(session_factory)).count("task_rated") == 1
+
+
+async def test_rating_with_htmx(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    task_id = seeded[FORMAT]
+    await post_form(client, f"/tasks/{task_id}/answer", {"option": "0"}, htmx=True)
+    fragment = await client.get(f"/tasks/{task_id}/rating", headers=HTMX)
+    assert fragment.status_code == 200
+    assert "<html" not in fragment.text
+    found = parse(fragment.text)
+    (form,) = found.find("form", hx_post=f"/tasks/{task_id}/rating")
+    assert form.attrs["hx-target"] == "#rating-status"
+    assert form.attrs["hx-trigger"] == "submit, change"
+    assert found.find(id="rating-status", role="status")
+
+    saved = await post_form(client, f"/tasks/{task_id}/rating", {"usefulness": "high"}, htmx=True)
+    assert saved.status_code == 200
+    assert "<html" not in saved.text
+    assert "Оценка сохранена" in parse(saved.text).text
+    assert not parse(saved.text).find("form")  # only the status line is swapped
+    view = await task_view(session_factory, task_id)
+    assert view.rating is not None
+    assert view.rating.usefulness == "high"
+
+
+@pytest.mark.parametrize(
+    ("data", "status", "message"),
+    [
+        ({}, 422, W.INVALID_INPUT["empty_rating"]),
+        ({"difficulty": "", "comment": " "}, 422, W.INVALID_INPUT["empty_rating"]),
+        ({"difficulty": "very"}, 400, W.FORM_ERRORS["malformed"]),
+        ({"comment": "я" * 2001}, 413, "слишком длинный: 2 001 символ при пределе 2 000."),
+    ],
+)
+async def test_refused_ratings_are_explained(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    data: dict[str, str],
+    status: int,
+    message: str,
+) -> None:
+    await post_form(client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "1"})
+    url = f"/tasks/{seeded[RECURSIVE_SUM]}/rating"
+    fragment = await post_form(client, url, data, htmx=True)
+    assert fragment.status_code == status
+    assert "<html" not in fragment.text
+    assert message in parse(fragment.text).text.replace("\xa0", " ")
+    full = await post_form(client, url, data)
+    assert full.status_code == status
+    assert message in parse(full.text).text.replace("\xa0", " ")
+    assert "task_rated" not in await event_kinds(session_factory)
+
+
+async def test_rating_on_the_submission_page(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory, app_database_url: str
+) -> None:
+    right = submission_id(
+        await post_form(client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "10"})
+    )
+    found = await page(client, f"/submissions/{right}")
+    assert "Как вам задача?" in found.text
+    assert found.find("form", action=f"/tasks/{seeded[RECURSIVE_SUM]}/rating")
+
+    run = submission_id(
+        await post_form(client, f"/tasks/{seeded[AVERAGE]}/run", {"source": SOURCE, "stdin": ""})
+    )
+    await process(session_factory, app_database_url, ScriptedJudge())
+    assert not (await page(client, f"/submissions/{run}")).find(id="rating")
 
 
 async def test_history(

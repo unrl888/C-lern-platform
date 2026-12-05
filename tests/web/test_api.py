@@ -133,6 +133,8 @@ async def test_courses(client: httpx.AsyncClient, seeded: Seeded) -> None:
         0,
         0,
     )
+    first_lesson = (await client.get(f"/api/courses/{seeded.course_id}")).json()["lessons"][0]
+    assert (course["lessons_closed"], course["current_lesson_id"]) == (0, first_lesson["id"])
 
 
 async def test_course_outline(client: httpx.AsyncClient, seeded: Seeded) -> None:
@@ -147,6 +149,14 @@ async def test_course_outline(client: httpx.AsyncClient, seeded: Seeded) -> None
     tasks = [task for lesson in outline["lessons"] for task in lesson["tasks"]]
     assert len(tasks) == 12
     assert {task["status"] for task in tasks} == {"untouched"}
+    first = outline["lessons"][0]
+    assert (first["solved"], first["required"], first["remaining"], first["closed"]) == (
+        0,
+        4,
+        4,
+        False,
+    )
+    assert outline["current_lesson_id"] == first["id"]
 
 
 async def test_open_task_records_the_open(
@@ -551,8 +561,75 @@ async def test_actions_on_unknown_tasks_are_404(client: httpx.AsyncClient) -> No
         await client.post("/api/tasks/999999/solution"),
         await client.post("/api/tasks/999999/answers", json={"type": "choice", "option": 0}),
         await client.post("/api/tasks/999999/runs", json={"source": SOURCE}),
+        await client.put("/api/tasks/999999/rating", json={"difficulty": "easy"}),
     ]
-    assert [response.status_code for response in responses] == [404] * 4
+    assert [response.status_code for response in responses] == [404] * 5
+
+
+# --------------------------------------------------------------------------------------
+# Rating
+# --------------------------------------------------------------------------------------
+
+
+async def test_rating(client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory) -> None:
+    url = f"/api/tasks/{seeded[RECURSIVE_SUM]}/rating"
+    early = await client.put(url, json={"difficulty": "hard"})
+    assert early.status_code == 409
+    assert detail(early) == {"code": "not_attempted", "task_id": seeded[RECURSIVE_SUM]}
+
+    await client.post(
+        f"/api/tasks/{seeded[RECURSIVE_SUM]}/answers", json={"type": "short", "text": "9"}
+    )
+    first = await client.put(url, json={"difficulty": "hard"})
+    assert first.status_code == 200
+    rating = first.json()
+    assert rating["task_id"] == seeded[RECURSIVE_SUM]
+    assert (rating["difficulty"], rating["usefulness"], rating["comment"]) == ("hard", None, None)
+    assert rating["version"] == 1
+
+    changed = await client.put(
+        url, json={"difficulty": "normal", "usefulness": "high", "comment": " Хорошая задача "}
+    )
+    assert changed.status_code == 200
+    assert (changed.json()["usefulness"], changed.json()["comment"]) == ("high", "Хорошая задача")
+    view = (await client.get(f"/api/tasks/{seeded[RECURSIVE_SUM]}")).json()
+    assert view["can_rate"] is True
+    assert view["rating"] == changed.json()
+    assert (await event_kinds(session_factory)).count("task_rated") == 2
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "code"),
+    [
+        ({}, 422, "empty_rating"),
+        ({"comment": "   "}, 422, "empty_rating"),
+        ({"comment": "a\u0000b"}, 422, "nul_character"),
+        ({"comment": "я" * 2001}, 413, "too_large"),
+        ({"difficulty": "very"}, 422, None),
+        ({"usefulness": "hard"}, 422, None),
+        ({"difficulty": "easy", "stars": 5}, 422, None),
+    ],
+)
+async def test_rating_refusals(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    body: Any,
+    status: int,
+    code: str | None,
+) -> None:
+    await client.post(
+        f"/api/tasks/{seeded[RECURSIVE_SUM]}/answers", json={"type": "short", "text": "9"}
+    )
+    response = await client.put(f"/api/tasks/{seeded[RECURSIVE_SUM]}/rating", json=body)
+    assert response.status_code == status, response.text
+    if code is None:
+        assert isinstance(detail(response), list)
+    else:
+        assert detail(response)["code"] == code
+    if code == "too_large":
+        assert detail(response) == {"code": code, "what": "comment", "size": 2001, "limit": 2000}
+    assert "task_rated" not in await event_kinds(session_factory)
 
 
 # --------------------------------------------------------------------------------------

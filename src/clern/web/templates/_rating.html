@@ -1,0 +1,54 @@
+{# The user's rating of a task: how hard and how useful it felt, and a comment, shown as
+   plain text. Context: task (TaskView).
+
+   A task can be rated once it has an attempt or its solution was viewed; until then this
+   is an empty placeholder that fetches itself again when one of those happens. The panel
+   is open once the task is solved and folded into one line before that; a folded panel
+   opens by itself when an attempt solves the task. With htmx a choice is saved as soon as
+   it is made, and only the status line is swapped, so nothing being chosen or typed is
+   replaced. Without JavaScript the button saves and the page comes back. #}
+{% macro choices(name, legend, labels, chosen) -%}
+<fieldset class="rating__group">
+  <legend class="rating__legend">{{ legend }}</legend>
+  <div class="chips">
+    {% for value, label in labels.items() %}
+    <label class="chip">
+      <input class="chip__input" type="radio" id="rating-{{ name }}-{{ value }}" name="{{ name }}" value="{{ value }}"{% if chosen == value %} checked{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>
+{%- endmacro %}
+{% if not task.can_rate %}
+<div id="rating" hidden hx-get="/tasks/{{ task.id }}/rating" hx-trigger="clern-attempts-changed from:body, clern-solution-viewed from:body" hx-swap="outerHTML"></div>
+{% else %}
+{% set r = task.rating %}
+{% set solved = task.progress.status == 'solved' %}
+<section id="rating" class="rating{% if not solved %} rating--folded{% endif %}" aria-labelledby="rating-title"{% if not solved %} hx-get="/tasks/{{ task.id }}/rating" hx-trigger="clern-task-solved from:body" hx-swap="outerHTML"{% endif %}>
+  {% if not solved %}<details class="rating__fold">
+  <summary class="rating__summary confirm__summary" id="rating-title">{% if r %}Ваша оценка задачи{% else %}Оценить задачу{% endif %}</summary>
+  {% else %}
+  <h2 class="rating__title" id="rating-title">Как вам задача?</h2>
+  {% endif %}
+  <p class="rating__lead muted">{% if solved %}По желанию: оценки помогают сделать следующие уроки точнее.{% else %}Оценить можно и нерешённую задачу — особенно если она не даётся.{% endif %}</p>
+  <form class="rating__form" method="post" action="/tasks/{{ task.id }}/rating" hx-post="/tasks/{{ task.id }}/rating" hx-trigger="submit, change" hx-target="#rating-status" hx-sync="this:queue last" data-busy-group>
+    <div class="rating__groups">
+      {{ choices('difficulty', 'Сложность', W.FELT_DIFFICULTY, r.difficulty if r else none) }}
+      {{ choices('usefulness', 'Польза', W.FELT_USEFULNESS, r.usefulness if r else none) }}
+    </div>
+    <details class="rating__comment"{% if r and r.comment %} open{% endif %}>
+      <summary class="rating__comment-summary">Комментарий{% if not (r and r.comment) %} <span class="muted">— необязательно</span>{% endif %}</summary>
+      <label class="sr-only" for="rating-comment">Комментарий к задаче</label>
+      <textarea id="rating-comment" name="comment" class="text-area rating__text" rows="3" maxlength="{{ W.COMMENT_LIMIT }}" aria-describedby="rating-comment-help">{{ "\n" }}{{ r.comment if r and r.comment else '' }}</textarea>
+      <p class="field__help" id="rating-comment-help">Что было непонятно, чего не хватило, что лишнее. До {{ W.COMMENT_LIMIT }} символов.</p>
+    </details>
+    <div class="actions rating__actions">
+      <button type="submit" id="rating-save" class="button button--small" data-primary-action>Сохранить оценку</button>
+      <div id="rating-status" class="rating__status" role="status" aria-live="polite">{% if r %}{% with rating=r %}{% include "_rating_saved.html" %}{% endwith %}{% endif %}</div>
+    </div>
+  </form>
+  {% if r and r.version != task.version %}<p class="muted small">Оценка дана версии {{ r.version }} задачи, сейчас действует версия {{ task.version }}.</p>{% endif %}
+  {% if not solved %}</details>{% endif %}
+</section>
+{% endif %}

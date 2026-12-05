@@ -107,7 +107,10 @@ function onFailure(event, text) {
     retryPending(element, text + " Пробую ещё раз…");
     return;
   }
-  if (element instanceof Element && element.id === "attempts") return;
+  // Panels that refresh themselves in the background keep what they show.
+  if (element instanceof Element && (element.id === "attempts" || element.id === "rating")) {
+    return;
+  }
   showProblem(event.detail.target, text);
 }
 

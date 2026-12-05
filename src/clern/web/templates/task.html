@@ -41,6 +41,7 @@
     {% elif task.type == 'short' %}{% include "task/_short.html" %}
     {% endif %}
     {% if not task.code %}<div id="result" class="result-slot" aria-live="polite"></div>{% endif %}
+    {% include "_rating.html" %}
   </section>
 
   <div class="task__extras">

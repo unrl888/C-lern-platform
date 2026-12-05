@@ -1,7 +1,7 @@
 """The HTML interface keeps secrets, escapes what it shows and sends its security headers:
-no reference data before solving, attacker-controlled text shown as text, no inline
-script or style, nothing loaded from other hosts, HTML errors, a capped form reader and
-service refusals as messages."""
+no reference data before solving, attacker-controlled text (task content, program output,
+the learner's own rating comment) shown as text, no inline script or style, nothing loaded
+from other hosts, HTML errors, a capped form reader and service refusals as messages."""
 
 from __future__ import annotations
 
@@ -344,6 +344,32 @@ async def test_program_output_and_code_are_shown_as_text(
     assert SCRIPT in parse(html).text
 
 
+async def test_a_rating_comment_is_shown_as_text(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    task_id = seeded[RECURSIVE_SUM]
+    comment = f"</textarea>{SCRIPT}{BREAKOUT}\n{{{{ 7 * 7 }}}} </p><p>"
+    await post_form(client, f"/tasks/{task_id}/answer", {"text": "1"})
+    saved = await post_form(
+        client, f"/tasks/{task_id}/rating", {"usefulness": "low", "comment": comment}, htmx=True
+    )
+    assert saved.status_code == 200
+    responses = [
+        saved.text,
+        (await fetch(client, f"/tasks/{task_id}")).text,
+        (await client.get(f"/tasks/{task_id}/rating", headers=HTMX)).text,
+    ]
+    for html in responses:
+        assert_inert(parse(html), html)
+        assert "</textarea><script>" not in html
+        assert "</p><p>" not in html
+    for html in responses[1:]:
+        (textarea,) = parse(html).find("textarea", id="rating-comment")
+        assert "&lt;/textarea&gt;&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;" in html
+        assert "{{ 7 * 7 }}" in parse(html).text
+        assert textarea.attrs["name"] == "comment"
+
+
 # --------------------------------------------------------------------------------------
 # Headers, inline code, other hosts
 # --------------------------------------------------------------------------------------
@@ -361,6 +387,10 @@ async def every_page(
     answer = submission_id(
         await post_form(client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "1"})
     )
+    solved = submission_id(
+        await post_form(client, f"/tasks/{seeded[FORMAT]}/answer", {"option": "0"})
+    )
+    await post_form(client, f"/tasks/{seeded[FORMAT]}/rating", {"difficulty": "easy"})
     await process(factory, url, ScriptedJudge(queue=[wrong_on_every_test("average", 5)]), 3)
     pending = submission_id(
         await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
@@ -375,14 +405,19 @@ async def every_page(
         f"/tasks/{seeded[FORMAT]}/solution",  # refused: 422 page
         *(f"/submissions/{number}" for number in range(1, 4)),
         f"/submissions/{answer}",
+        f"/submissions/{solved}",
         f"/submissions/{pending}",
         "/no/such/page",
         "/tasks/999999",
         "/submissions/999999",
     ]
     responses = [(u, await client.get(u)) for u in urls]
-    fragments = [f"/submissions/{number}/result" for number in (*range(1, 4), answer, pending)] + [
-        f"/tasks/{seeded[AVERAGE]}/attempts"
+    fragments = [
+        *(f"/submissions/{number}/result" for number in (*range(1, 4), answer, solved, pending)),
+        f"/tasks/{seeded[AVERAGE]}/attempts",
+        f"/tasks/{seeded[AVERAGE]}/rating",  # folded
+        f"/tasks/{seeded[FORMAT]}/rating",  # open, rated
+        f"/tasks/{seeded[BINARY]}/rating",  # not yet: a placeholder
     ]
     responses += [(u, await client.get(u, headers=HTMX)) for u in fragments]
     posts = [
@@ -390,6 +425,9 @@ async def every_page(
         (f"/tasks/{seeded[AVERAGE]}/solution", {}),
         (f"/tasks/{seeded[FORMAT]}/answer", {}),  # refused: a message fragment
         (f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE}),
+        (f"/tasks/{seeded[AVERAGE]}/rating", {"difficulty": "hard", "comment": "Трудно"}),
+        (f"/tasks/{seeded[AVERAGE]}/rating", {}),  # refused: 422
+        (f"/tasks/{seeded[BINARY]}/rating", {"difficulty": "easy"}),  # refused: 409
     ]
     for post, data in posts:
         responses.append((post, await post_form(client, post, data, htmx=True)))
@@ -406,7 +444,7 @@ async def test_security_headers_and_no_inline_code(
     responses = await every_page(client, seeded, session_factory, app_database_url)
     assert len(responses) > 35
     statuses = {response.status_code for _, response in responses}
-    assert {200, 202, 404, 405, 422} <= statuses
+    assert {200, 202, 404, 405, 409, 422} <= statuses
     for url, response in responses:
         assert response.headers["content-type"].startswith("text/html"), url
         for name, value in SECURITY_HEADERS.items():
@@ -489,8 +527,9 @@ async def test_wrong_method_is_an_html_405(client: httpx.AsyncClient, seeded: Se
 
 
 async def test_posts_to_unknown_tasks_are_404_messages(client: httpx.AsyncClient) -> None:
-    for action in ("submit", "run", "answer", "hints", "solution"):
-        response = await post_form(client, f"/tasks/999999/{action}", {"source": SOURCE}, htmx=True)
+    data = {"source": SOURCE, "difficulty": "easy"}
+    for action in ("submit", "run", "answer", "hints", "solution", "rating"):
+        response = await post_form(client, f"/tasks/999999/{action}", data, htmx=True)
         assert response.status_code == 404, action
         assert W.NOT_FOUND["task"] in parse(response.text).text
 

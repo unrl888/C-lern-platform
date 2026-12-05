@@ -19,6 +19,7 @@
 <section class="submission__result" aria-labelledby="result-title">
   <h2 id="result-title" class="section-title">Результат</h2>
   <div id="result" class="result-slot" aria-live="polite">{% include "_result.html" %}</div>
+  {% if task and sub.kind != 'run' %}{% include "_rating.html" %}{% endif %}
 </section>
 
 {% if sub.source is not none %}

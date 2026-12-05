@@ -12,8 +12,9 @@
     {% if course.description %}<div class="prose muted">{{ course.description|markdown }}</div>{% endif %}
     <p class="progress-line">
       <progress max="{{ course.tasks or 1 }}" value="{{ course.solved }}" aria-label="Решено задач курса"></progress>
-      <span>Решено {{ course.solved }} из {{ P.count(course.tasks, 'задачи', 'задач', 'задач') }} · {{ P.count(course.lessons, 'урок', 'урока', 'уроков') }}</span>
+      <span>Решено {{ course.solved }} из {{ P.count(course.tasks, 'задачи', 'задач', 'задач') }} · {{ P.count(course.lessons, 'урок', 'урока', 'уроков') }}{% if course.tasks %}, закрыто {{ course.lessons_closed }}{% endif %}</span>
     </p>
+    {% if course.current_lesson_id is not none %}<p class="course-card__next"><a href="/courses/{{ course.id }}#lesson-{{ course.current_lesson_id }}">К текущему уроку →</a></p>{% endif %}
   </li>
   {% endfor %}
 </ul>

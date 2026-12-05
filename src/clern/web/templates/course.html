@@ -5,26 +5,41 @@
 {% set all_tasks = course.lessons|map(attribute='tasks')|sum(start=[]) %}
 {% set solved = all_tasks|selectattr('status', 'equalto', 'solved')|list|length %}
 {% set attempted = all_tasks|selectattr('status', 'equalto', 'attempted')|list|length %}
+{% set with_tasks = course.lessons|selectattr('tasks')|list %}
+{% set closed = with_tasks|selectattr('closed')|list|length %}
 <header class="page-head">
   <p class="eyebrow">Курс · стандарт {{ course.std|upper }}</p>
   <h1>{{ course.title }}</h1>
   {% if course.description %}<div class="prose lead">{{ course.description|markdown }}</div>{% endif %}
   <div class="progress-line">
     <progress max="{{ all_tasks|length or 1 }}" value="{{ solved }}" aria-label="Прогресс по курсу"></progress>
-    <span>Решено <strong>{{ solved }}</strong> из {{ P.count(all_tasks|length, 'задачи', 'задач', 'задач') }}{% if attempted %} · начато ещё {{ attempted }}{% endif %}</span>
+    <span>Решено <strong>{{ solved }}</strong> из {{ P.count(all_tasks|length, 'задачи', 'задач', 'задач') }}{% if attempted %} · начато ещё {{ attempted }}{% endif %}{% if with_tasks %} · закрыто уроков: {{ closed }} из {{ with_tasks|length }}{% endif %}</span>
   </div>
+  {% if with_tasks %}
+  <p class="course-next">
+    {% for lesson in course.lessons if lesson.id == course.current_lesson_id %}
+    <a class="button button--quiet button--small" href="#lesson-{{ lesson.id }}">Текущий урок: {{ course.lessons.index(lesson) + 1 }}. {{ lesson.title }} ↓</a>
+    {% else %}
+    <span class="badge badge--ok">Все уроки закрыты</span>
+    {% endfor %}
+    <span class="muted small">{{ W.MASTERY_NOTE }}</span>
+  </p>
+  {% endif %}
 </header>
 
 {% for lesson in course.lessons %}
-{% set lesson_solved = lesson.tasks|selectattr('status', 'equalto', 'solved')|list|length %}
-<section class="lesson" aria-labelledby="lesson-{{ lesson.id }}">
+{% set current = lesson.id == course.current_lesson_id %}
+<section class="lesson{% if lesson.closed %} lesson--closed{% elif current %} lesson--current{% endif %}" aria-labelledby="lesson-{{ lesson.id }}">
   <header class="lesson__head">
     <h2 id="lesson-{{ lesson.id }}" class="lesson__title"><span class="lesson__number">{{ loop.index }}</span>{{ lesson.title }}</h2>
     <p class="lesson__progress">
-      <progress max="{{ lesson.tasks|length or 1 }}" value="{{ lesson_solved }}" aria-label="Прогресс урока «{{ lesson.title }}»"></progress>
-      <span>{{ lesson_solved }} из {{ lesson.tasks|length }}</span>
+      {% if lesson.closed %}<span class="badge badge--ok">Урок закрыт</span>
+      {% elif current %}<span class="badge badge--current">Текущий урок</span>{% endif %}
+      <progress max="{{ lesson.tasks|length or 1 }}" value="{{ lesson.solved }}" aria-label="Прогресс урока «{{ lesson.title }}»"></progress>
+      <span>{{ lesson.solved }} из {{ lesson.tasks|length }}</span>
     </p>
   </header>
+  {% if current %}<p class="lesson__goal">Чтобы закрыть урок, решите ещё {{ P.count(lesson.remaining, 'задачу', 'задачи', 'задач') }}: нужно {{ lesson.required }} из {{ lesson.tasks|length }}.</p>{% endif %}
   {% if lesson.summary %}<div class="prose muted lesson__summary">{{ lesson.summary|markdown }}</div>{% endif %}
   {% if lesson.source_url and lesson.source_url.startswith(('https://', 'http://')) %}<p class="lesson__source"><a href="{{ lesson.source_url }}" rel="noopener noreferrer">Материал урока</a></p>{% endif %}
   {% if lesson.tasks %}

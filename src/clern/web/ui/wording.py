@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from clern.db.models import RATING_COMMENT_LIMIT
 from clern.judge.checkers import CheckerSpec, MismatchUnit
 from clern.judge.result import SanitizerKind
 from clern.judge.rules import (
@@ -28,7 +29,8 @@ from clern.services.errors import (
     QueueFull,
     ServiceError,
 )
-from clern.web.ui.present import count, lines_text, size
+from clern.services.progress import MASTERY_PERCENT
+from clern.web.ui.present import NBSP, count, integer, lines_text, size
 
 # --------------------------------------------------------------------------------------
 # Tasks
@@ -82,6 +84,31 @@ SUBMISSION_STATUSES: Final = {
 
 def difficulty(level: int) -> str:
     return f"Сложность {level} из 5"
+
+
+# --------------------------------------------------------------------------------------
+# Ratings and lessons
+# --------------------------------------------------------------------------------------
+
+FELT_DIFFICULTY: Final = {
+    "easy": "легко",
+    "normal": "нормально",
+    "hard": "сложно",
+}
+
+FELT_USEFULNESS: Final = {
+    "low": "мало пользы",
+    "normal": "нормально",
+    "high": "полезно",
+}
+
+COMMENT_LIMIT: Final = RATING_COMMENT_LIMIT
+"""Characters in a rating's comment."""
+
+MASTERY_NOTE: Final = (
+    f"Урок закрыт, когда решено не меньше {MASTERY_PERCENT}{NBSP}% его задач."
+    " Открывать можно любые задачи, в любом порядке."
+)
 
 
 def checker(spec: CheckerSpec) -> str:
@@ -473,6 +500,7 @@ FIELDS: Final = {
     "fillings": "Текст в пропуске",
     "text": "Ответ",
     "output": "Ответ",
+    "comment": "Комментарий",
 }
 
 INVALID_INPUT: Final = {
@@ -487,11 +515,13 @@ INVALID_INPUT: Final = {
     "not_a_question": "Эта задача решается кодом, а не ответом.",
     "malformed_answer": "Ответ не подходит к этому вопросу. Обновите страницу и ответьте снова.",
     "no_solution": "У этого задания нет эталонного решения.",
+    "empty_rating": "Выберите сложность или пользу — или напишите комментарий.",
 }
 
 CONFLICTS: Final = {
     "task_archived": "Задача в архиве: её можно смотреть, но не решать.",
     "no_current_version": "У задачи нет действующей версии — её нужно импортировать заново.",
+    "not_attempted": "Оценить задачу можно после первой попытки или после просмотра решения.",
 }
 
 NOT_FOUND: Final = {
@@ -514,6 +544,13 @@ def refusal(error: ServiceError) -> str:
         )
     if isinstance(error, InputTooLarge):
         what = FIELDS.get(str(params.get("what")), "Текст")
+        if params.get("what") == "comment":
+            # Counted in characters, not bytes.
+            return (
+                f"{what} слишком длинный:"
+                f" {count(int(params.get('size', 0)), 'символ', 'символа', 'символов')}"
+                f" при пределе {integer(int(params.get('limit', 0)))}."
+            )
         return (
             f"{what} слишком большой: {size(int(params.get('size', 0)))}"
             f" при пределе {size(int(params.get('limit', 0)))}."

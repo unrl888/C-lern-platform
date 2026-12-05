@@ -688,6 +688,18 @@ progress::-moz-progress-bar {
   color: var(--muted);
 }
 
+.badge--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  box-shadow: inset 0 0 0 1px var(--ok-border);
+}
+
+.badge--current {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .difficulty {
   display: inline-flex;
   align-items: center;
@@ -894,6 +906,22 @@ progress::-moz-progress-bar {
   text-decoration: none;
 }
 
+.course-card__next {
+  margin: var(--space-3) 0 0;
+}
+
+.course-next {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+
+.course-next .button {
+  margin-left: calc(-1 * var(--space-2));
+}
+
 .lesson {
   margin-bottom: var(--space-6);
 }
@@ -937,6 +965,21 @@ progress::-moz-progress-bar {
 
 .lesson__progress progress {
   width: 6rem;
+}
+
+.lesson--closed .lesson__number {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.lesson--current .lesson__number {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.lesson__goal {
+  margin-bottom: var(--space-3);
+  color: var(--fg-soft);
 }
 
 .lesson__summary {
@@ -1689,6 +1732,143 @@ progress::-moz-progress-bar {
 
 .attempt__time {
   font-size: 0.8rem;
+}
+
+/* -- Rating ------------------------------------------------------------------------- */
+
+.rating {
+  margin-top: var(--space-5);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.rating--folded {
+  padding-top: var(--space-2);
+}
+
+.rating__title {
+  font-size: 1rem;
+  margin-bottom: var(--space-1);
+}
+
+.rating__summary {
+  padding: var(--space-2) 0;
+}
+
+.rating__fold[open] > .rating__summary {
+  margin-bottom: var(--space-1);
+}
+
+.rating__lead {
+  font-size: 0.9rem;
+  margin-bottom: var(--space-3);
+}
+
+.rating__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+
+.rating__group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.rating__legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg-soft);
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chip:hover {
+  background: var(--surface-2);
+}
+
+.chip:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chip:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The radio stays in the page for the keyboard and screen readers; the chip shows it. */
+.chip__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rating__comment {
+  margin-top: var(--space-3);
+}
+
+.rating__comment-summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: var(--space-1) 0;
+}
+
+.rating__text {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+}
+
+.rating__actions {
+  margin-top: var(--space-3);
+}
+
+.rating__status {
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.rating__status .message {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.rating__saved {
+  margin: 0;
+}
+
+.rating__check {
+  color: var(--ok);
+  font-weight: 700;
 }
 
 /* -- Results -------------------------------------------------------------------------- */

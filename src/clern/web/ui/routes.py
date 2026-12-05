@@ -40,6 +40,7 @@ from clern.services import (
     InvalidInput,
     LessonOutline,
     NotFound,
+    RatingInput,
     RunInput,
     ServiceError,
     SubmissionSummary,
@@ -61,6 +62,10 @@ POLL_WAIT_S: Final = 25
 """How long one request of the result fragment waits for a submission to finish."""
 ATTEMPTS_EVENT: Final = "clern-attempts-changed"
 """Sent in `HX-Trigger` when the task's list of attempts changed."""
+SOLVED_EVENT: Final = "clern-task-solved"
+"""Sent in `HX-Trigger` with a finished attempt that solved the task (verdict `OK`)."""
+SOLUTION_EVENT: Final = "clern-solution-viewed"
+"""Sent in `HX-Trigger` when the reference solution was shown."""
 CODE_FORMS: Final = frozenset({"program", "function", "fix"})
 QUESTION_TYPES: Final = frozenset({"predict", "choice", "multi", "match", "short"})
 
@@ -248,6 +253,21 @@ def code_input(task: TaskView, form: Form, *, run: bool = False) -> CodeInput:
         raise FormError("malformed", 422) from None
 
 
+def rating_input(form: Form) -> RatingInput:
+    """An empty field is an answer left out; a value the form does not offer is a damaged
+    form."""
+    try:
+        return RatingInput.model_validate(
+            {
+                "difficulty": form.get("difficulty") or None,
+                "usefulness": form.get("usefulness") or None,
+                "comment": form.get("comment") or None,
+            }
+        )
+    except ValidationError:
+        raise FormError("malformed", 400) from None
+
+
 def _number(value: str | None, missing: str) -> int:
     if value is None or value == "":
         raise FormError(missing, 422)
@@ -306,12 +326,24 @@ async def result_context(session: AsyncSession, submission: SubmissionView) -> d
     }
 
 
+def attempt_events(submission: SubmissionView, *, queued: bool = False) -> dict[str, str]:
+    """`HX-Trigger` for a result fragment: the list of attempts changed once an attempt is
+    queued (`queued`) or finished, and a finished `OK` solved the task. A run is not an
+    attempt."""
+    if submission.kind == "run" or not (queued or submission.finished):
+        return {}
+    events = [ATTEMPTS_EVENT]
+    if submission.finished and submission.verdict == "OK":
+        events.append(SOLVED_EVENT)
+    return {"HX-Trigger": ", ".join(events)}
+
+
 async def _submitted(
     request: Request, session: AsyncSession, submission: SubmissionView, status: int
 ) -> Response:
     if not is_htmx(request):
         return RedirectResponse(f"/submissions/{submission.id}", status_code=303)
-    headers = {"HX-Trigger": ATTEMPTS_EVENT} if submission.kind != "run" else {}
+    headers = attempt_events(submission, queued=True)
     context = await result_context(session, submission)
     return render(request, "_result.html", context, status_code=status, headers=headers)
 
@@ -321,11 +353,16 @@ async def _submitted(
 # --------------------------------------------------------------------------------------
 
 
+def course_url(course_id: int, lesson_id: int | None) -> str:
+    """The course page, scrolled to the current lesson when there is one."""
+    return f"/courses/{course_id}" + (f"#lesson-{lesson_id}" if lesson_id is not None else "")
+
+
 @router.get("/")
 async def home(request: Request, session: SessionDep) -> Response:
     courses = await services.list_courses(session)
     if len(courses) == 1:
-        return RedirectResponse(f"/courses/{courses[0].id}", status_code=303)
+        return RedirectResponse(course_url(courses[0].id, courses[0].current_lesson_id), 303)
     return render(request, "courses.html", {"courses": courses})
 
 
@@ -431,11 +468,8 @@ async def submission_result(
         submission = await services.wait_for_submission(session, watcher, submission_id, timeout)
     else:
         submission = await services.get_submission(session, submission_id)
-    headers = (
-        {"HX-Trigger": ATTEMPTS_EVENT} if submission.finished and submission.kind != "run" else {}
-    )
     context = await result_context(session, submission)
-    return render(request, "_result.html", context, headers=headers)
+    return render(request, "_result.html", context, headers=attempt_events(submission))
 
 
 @router.get("/tasks/{task_id:int}/attempts")
@@ -445,6 +479,13 @@ async def attempts_fragment(request: Request, session: SessionDep, task_id: int)
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
     return render(request, "_attempts.html", {"task": task, "attempts": attempts})
+
+
+@router.get("/tasks/{task_id:int}/rating")
+async def rating_fragment(request: Request, session: SessionDep, task_id: int) -> Response:
+    """The rating panel, fetched again when the task becomes ratable or gets solved."""
+    task = await services.task_view(session, _check_id(task_id, "task"))
+    return render(request, "_rating.html", {"task": task})
 
 
 # --------------------------------------------------------------------------------------
@@ -510,4 +551,16 @@ async def reveal_solution(request: Request, session: SessionDep, task_id: int) -
         request,
         "_solution.html",
         {"task_id": task_id, "solution": solution, "viewed_at": solution.first_viewed_at},
+        headers={"HX-Trigger": SOLUTION_EVENT},
     )
+
+
+@router.post("/tasks/{task_id:int}/rating")
+async def rate_task(request: Request, session: SessionDep, task_id: int) -> Response:
+    _check_id(task_id, "task")
+    form = await read_form(request)
+    rating = await services.rate_task(session, task_id, rating_input(form))
+    if not is_htmx(request):
+        return RedirectResponse(f"/tasks/{task_id}#rating", status_code=303)
+    # Only the status line is swapped: the form keeps what is being chosen or typed.
+    return render(request, "_rating_saved.html", {"rating": rating})

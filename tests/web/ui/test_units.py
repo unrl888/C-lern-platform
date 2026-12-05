@@ -1,9 +1,11 @@
 """The interface's building blocks without a database: Markdown and code rendering, the
-form reader, wording, number formats, the security headers and the static files."""
+form reader and the form-to-input helpers, wording, number formats, the security headers
+and the static files."""
 
 import hashlib
 import re
 from collections.abc import AsyncIterator, Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -17,6 +19,8 @@ from starlette.routing import Route
 from clern.judge.checkers import MismatchUnit
 from clern.judge.result import SanitizerKind
 from clern.judge.verdicts import Verdict
+from clern.services import InputTooLarge, SubmissionView
+from clern.services.progress import MASTERY_PERCENT
 from clern.web.headers import (
     CONTENT_SECURITY_POLICY,
     SecurityHeadersMiddleware,
@@ -25,7 +29,7 @@ from clern.web.headers import (
 )
 from clern.web.ui import STATIC_DIR
 from clern.web.ui import wording as W
-from clern.web.ui.forms import FormError, read_form
+from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.markup import code_lines, fill_lines, markdown, markdown_inline, markdown_text
 from clern.web.ui.present import (
     duration,
@@ -36,6 +40,7 @@ from clern.web.ui.present import (
     ratio,
     size,
 )
+from clern.web.ui.routes import attempt_events, course_url, rating_input
 
 # --------------------------------------------------------------------------------------
 # Markdown and code
@@ -145,9 +150,74 @@ async def test_read_form() -> None:
     assert streamed.text == "too_large"
 
 
+def test_rating_input_from_a_form() -> None:
+    given = rating_input(Form({"difficulty": ["hard"], "usefulness": [""], "comment": [" x "]}))
+    assert (given.difficulty, given.usefulness, given.comment) == ("hard", None, " x ")
+    nothing = rating_input(Form({}))
+    assert (nothing.difficulty, nothing.usefulness, nothing.comment) == (None, None, None)
+    for wrong in ({"difficulty": ["very"]}, {"usefulness": ["hard"]}):
+        with pytest.raises(FormError) as error:
+            rating_input(Form(wrong))
+        assert (error.value.code, error.value.status) == ("malformed", 400)
+
+
+def submission(kind: str, status: str, verdict: str | None = None) -> SubmissionView:
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+    return SubmissionView.model_validate(
+        {
+            "id": 1,
+            "task_id": 1,
+            "version": 1,
+            "kind": kind,
+            "status": status,
+            "attempt": None if kind == "run" else 1,
+            "verdict": verdict,
+            "failed_test": None,
+            "cpu_time_ms": None,
+            "max_rss_kb": None,
+            "instructions": None,
+            "created_at": now,
+            "started_at": None,
+            "finished_at": now if status in ("done", "error") else None,
+            "input": {},
+            "source": None,
+            "error": None,
+            "result": None,
+        }
+    )
+
+
+def test_attempt_events() -> None:
+    attempts = {"HX-Trigger": "clern-attempts-changed"}
+    solved = {"HX-Trigger": "clern-attempts-changed, clern-task-solved"}
+    assert attempt_events(submission("submit", "queued"), queued=True) == attempts
+    assert attempt_events(submission("submit", "queued")) == {}
+    assert attempt_events(submission("submit", "done", "WA")) == attempts
+    assert attempt_events(submission("submit", "done", "OK")) == solved
+    assert attempt_events(submission("answer", "done", "OK"), queued=True) == solved
+    assert attempt_events(submission("submit", "error")) == attempts
+    assert attempt_events(submission("run", "done"), queued=True) == {}
+
+
+def test_course_url_points_at_the_current_lesson() -> None:
+    assert course_url(3, 7) == "/courses/3#lesson-7"
+    assert course_url(3, None) == "/courses/3"
+
+
 # --------------------------------------------------------------------------------------
 # Wording and formats
 # --------------------------------------------------------------------------------------
+
+
+def test_rating_and_lesson_words() -> None:
+    assert list(W.FELT_DIFFICULTY) == ["easy", "normal", "hard"]
+    assert list(W.FELT_USEFULNESS) == ["low", "normal", "high"]
+    assert W.COMMENT_LIMIT == 2000
+    assert f"{MASTERY_PERCENT}\xa0%" in W.MASTERY_NOTE
+    # A comment is limited in characters, not in bytes.
+    message = W.refusal(InputTooLarge("comment", 2001, 2000)).replace("\xa0", " ")
+    assert message == "Комментарий слишком длинный: 2 001 символ при пределе 2 000."
+    assert "КБ" in W.refusal(InputTooLarge("source", 70_000, 65_536))
 
 
 def test_every_verdict_and_finding_has_words() -> None:

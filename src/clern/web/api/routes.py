@@ -1,7 +1,8 @@
 """The JSON API under `/api`: a thin layer over `clern.services`.
 
-Status codes: 404 unknown id, 409 queue full or task not open for work, 413 body or input
-too large, 422 malformed input. Errors are `{"detail": {"code": ..., ...}}`.
+Status codes: 404 unknown id, 409 queue full, task not open for work or not yet worked on
+(a rating), 413 body or input too large, 422 malformed input. Errors are
+`{"detail": {"code": ..., ...}}`.
 """
 
 from typing import Annotated, Final, Literal
@@ -19,6 +20,8 @@ from clern.services import (
     CourseOutline,
     CourseSummary,
     HintsView,
+    RatingInput,
+    RatingView,
     RunInput,
     SolutionView,
     SubmissionSummary,
@@ -39,6 +42,7 @@ SubmissionId = Annotated[int, Path(ge=1, le=INT8_MAX)]
 
 CodeBody = Annotated[CodeInput, Depends(json_body(TypeAdapter(CodeInput)))]
 RunBody = Annotated[RunInput, Depends(json_body(TypeAdapter(RunInput)))]
+RatingBody = Annotated[RatingInput, Depends(json_body(TypeAdapter(RatingInput)))]
 _ANSWER: TypeAdapter[Answer] = TypeAdapter(Answer)
 AnswerBody = Annotated[Answer, Depends(json_body(_ANSWER))]
 
@@ -118,6 +122,15 @@ async def reveal_hint(session: SessionDep, task_id: TaskId) -> HintsView:
 async def reveal_solution(session: SessionDep, task_id: TaskId) -> SolutionView:
     """The reference solution of a code task."""
     return await services.reveal_solution(session, task_id)
+
+
+@router.put("/tasks/{task_id}/rating")
+async def rate_task(session: SessionDep, task_id: TaskId, body: RatingBody) -> RatingView:
+    """Rate a task the user has worked on (an attempt or a look at the solution), or change
+    the rating: `difficulty` (`easy`, `normal`, `hard`), `usefulness` (`low`, `normal`,
+    `high`), `comment`. Any of them may be left out, not all; the body replaces the rating
+    as a whole. The current rating is also part of the task view."""
+    return await services.rate_task(session, task_id, body)
 
 
 @router.get("/submissions/{submission_id}")

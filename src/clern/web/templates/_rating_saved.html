@@ -1,0 +1,4 @@
+{# The status line of the rating form: when the rating was last saved. Context: rating
+   (RatingView). #}
+{% import "_macros.html" as m %}
+<p class="rating__saved"><span class="rating__check" aria-hidden="true">✓</span> Оценка сохранена {{ m.moment(rating.updated_at) }}.</p>
