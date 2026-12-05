@@ -394,8 +394,10 @@ async def course_page(request: Request, session: SessionDep, course_id: int) -> 
 async def task_page(
     request: Request, session: SessionDep, settings: SettingsDep, task_id: int
 ) -> Response:
-    """A task. On review (`services.task_review`) it says so, and the answer area starts
-    empty: drafts of the review are kept apart from the old ones, per study day."""
+    """A task. On review (`services.task_review`) it says so, and nothing on the page
+    gives the answer away: the answer area starts empty (drafts of the review are kept
+    apart from the old ones, per study day), the explanation and the old attempts are
+    not shown. Hints and the solution stay behind their buttons, which are recorded."""
     task = await services.open_task(session, _check_id(task_id, "task"))
     place = await _place(session, task)
     attempts = await services.task_history(
@@ -538,12 +540,17 @@ async def submission_result(
 
 
 @router.get("/tasks/{task_id:int}/attempts")
-async def attempts_fragment(request: Request, session: SessionDep, task_id: int) -> Response:
+async def attempts_fragment(
+    request: Request, session: SessionDep, settings: SettingsDep, task_id: int
+) -> Response:
+    """The list of attempts, asked for again after every result: once a review attempt
+    is judged the task is no longer on review, and the list comes back."""
     task = await services.task_view(session, _check_id(task_id, "task"))
     attempts = await services.task_history(
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
-    return render(request, "_attempts.html", {"task": task, "attempts": attempts})
+    review = await services.task_review(session, task.id, zone=settings.zone)
+    return render(request, "_attempts.html", {"task": task, "attempts": attempts, "review": review})
 
 
 @router.get("/tasks/{task_id:int}/rating")

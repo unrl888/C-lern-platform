@@ -1,9 +1,12 @@
 {# The latest attempts at a task; refreshed by htmx when a result arrives. Context: task,
-   attempts (newest first). #}
+   attempts (newest first), review (a TaskReview): on review the list is not shown, an old
+   attempt would give the answer away. #}
 {% import "_macros.html" as m %}
 <section id="attempts" class="panel" aria-labelledby="attempts-title" hx-get="/tasks/{{ task.id }}/attempts" hx-trigger="clern-attempts-changed from:body" hx-swap="outerHTML">
   <h2 id="attempts-title" class="panel__title">Ваши попытки</h2>
-  {% if attempts %}
+  {% if review.on_review %}
+  <p class="muted">{{ W.REVIEW_HIDDEN }}</p>
+  {% elif attempts %}
   <ol class="attempt-list">
     {% for item in attempts %}
     <li class="attempt">

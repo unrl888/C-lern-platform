@@ -46,7 +46,7 @@
   </section>
 
   <div class="task__extras">
-    {% if task.explanation %}
+    {% if task.explanation and not review.on_review %}
     <section class="panel panel--success" aria-labelledby="explanation-title">
       <h2 id="explanation-title" class="panel__title">Разбор</h2>
       <div class="prose">{{ task.explanation|markdown }}</div>

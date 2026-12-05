@@ -1,5 +1,6 @@
 """Review in the interface: the review page in its states, the way through the queue
-(`/review/next`), the header links, a task page on review and the line under a result."""
+(`/review/next`), the header links, a task page on review (what it says and what it keeps
+back) and the line under a result."""
 
 from __future__ import annotations
 
@@ -248,6 +249,56 @@ async def test_when_a_task_is_not_on_review(
         assert next_links(found) == [], other
 
 
+async def answer(client: httpx.AsyncClient, task_id: int, text: str) -> int:
+    return submission_id(await post_form(client, f"/tasks/{task_id}/answer", {"text": text}))
+
+
+def old_attempts(found: Page) -> list[str]:
+    """Links to earlier attempts and to the history of the task."""
+    return [href for href in found.urls() if "/submissions/" in href or "/history" in href]
+
+
+async def test_a_task_on_review_gives_nothing_away(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    rsum = seeded[RECURSIVE_SUM]  # a short answer with an explanation
+
+    async def attempts() -> Page:
+        fragment = await client.get(f"/tasks/{rsum}/attempts", headers=HTMX)
+        assert fragment.status_code == 200
+        return parse(fragment.text)
+
+    first = await answer(client, rsum, "10")
+    shown = [f"/submissions/{first}", f"/tasks/{rsum}/history"]
+    found = await page(client, f"/tasks/{rsum}")
+    assert found.find("h2", id="explanation-title")
+    assert old_attempts(found) == shown
+    assert old_attempts(await attempts()) == shown
+
+    # Due for review: the explanation and the old answers would be the answer.
+    await move_back(session_factory, rsum)
+    await schedule_concepts(session_factory, seeded.course_id, 2, today(), "recursion")
+    found = await page(client, f"/tasks/{rsum}")
+    assert W.REVIEW_NOTICE in found.text
+    assert not found.find("h2", id="explanation-title")
+    for hidden in (found, await attempts()):
+        assert old_attempts(hidden) == []
+        assert plain(W.REVIEW_HIDDEN) in hidden.text
+        assert hidden.find("section", id="attempts")  # still there to be refreshed
+    # Hints stay behind their button: opening one is recorded and fails the review.
+    assert found.find("section", id="hints")
+
+    # The review attempt is judged: the list comes back with it, and so does the rest.
+    second = await answer(client, rsum, "9")
+    shown = [f"/submissions/{second}", f"/submissions/{first}", f"/tasks/{rsum}/history"]
+    assert old_attempts(await attempts()) == shown
+    found = await page(client, f"/tasks/{rsum}")
+    assert W.REVIEW_NOTICE not in found.text
+    assert W.REVIEW_HIDDEN not in found.text
+    assert found.find("h2", id="explanation-title")
+    assert old_attempts(found) == shown
+
+
 # --------------------------------------------------------------------------------------
 # The line under a result
 # --------------------------------------------------------------------------------------
@@ -257,10 +308,6 @@ async def result_pages(client: httpx.AsyncClient, number: int) -> list[Page]:
     fragment = await client.get(f"/submissions/{number}/result", headers=HTMX)
     assert fragment.status_code == 200
     return [await page(client, f"/submissions/{number}"), parse(fragment.text)]
-
-
-async def answer(client: httpx.AsyncClient, task_id: int, text: str) -> int:
-    return submission_id(await post_form(client, f"/tasks/{task_id}/answer", {"text": text}))
 
 
 async def test_the_result_says_what_the_review_did(
