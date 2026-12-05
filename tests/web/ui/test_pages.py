@@ -28,6 +28,7 @@ from clern.sandbox.models import RunStatus
 from clern.services import TaskView
 from clern.tasks.models import ChoiceTask, MatchTask, ParsonsTask, ProgramTask
 from clern.web.ui import wording as W
+from clern.web.ui.markup import markdown_text
 
 from ...services.support import (
     AVERAGE,
@@ -384,6 +385,34 @@ async def test_choice_answers(
     assert "Ваш ответ" in found.text
     found = await answer_page(client, seeded[FORMAT], {"option": str(right)})
     assert W.ANSWER_VERDICTS["OK"].title in found.text
+
+
+async def test_a_wrong_choice_is_named_whatever_the_order_on_screen(
+    client: httpx.AsyncClient, seeded: Seeded
+) -> None:
+    # The options are reshuffled after every attempt; an answer names an option by its
+    # id, so the result must show the option that was picked and its explanation.
+    spec = TASKS[FORMAT]
+    assert isinstance(spec, ChoiceTask)
+    url = f"/tasks/{seeded[FORMAT]}/answer"
+    wrong = [index for index, option in enumerate(spec.options) if not option.correct]
+    orders = set()
+    for index in wrong + wrong:
+        task = await page(client, f"/tasks/{seeded[FORMAT]}")
+        orders.add(tuple(radio.attrs["value"] for radio in task.find("input", name="option")))
+        picked = spec.options[index]
+        assert picked.explain is not None
+        shown = markdown_text(picked.text)
+        full = await answer_page(client, seeded[FORMAT], {"option": str(index)})
+        assert f"Ваш ответ {shown}" in full.text
+        fragment = parse((await post_form(client, url, {"option": str(index)}, htmx=True)).text)
+        for found in (full, fragment):
+            assert f"Вы выбрали: {shown}" in found.text
+            assert markdown_text(picked.explain) in found.text
+            for other in spec.options:
+                if other is not picked and other.explain is not None:
+                    assert markdown_text(other.explain) not in found.text
+    assert len(orders) > 1
 
 
 async def test_multi_answer(client: httpx.AsyncClient, seeded: Seeded) -> None:

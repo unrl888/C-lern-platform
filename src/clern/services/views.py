@@ -9,7 +9,7 @@ an allow-list, never by dumping a task model and deleting the secrets.
 
 Items the user picks or arranges carry ids that the client sends back:
 
-- `choice`, `multi`: options are shown in the authored order; the id is the index.
+- `choice`, `multi`: options shuffled; the id is the index in the authored list.
 - `match`: left items in the authored order, id = index; right items (partners and
   `extra_right`) shuffled, id = index in the list sorted by text
   (`clern.judge.questions.match_right_items`).
@@ -20,8 +20,12 @@ Items the user picks or arranges carry ids that the client sends back:
   the same way (`clern.judge.questions.display_output`); id = index in the list sorted
   by text (`clern.judge.questions.predict_choices`).
 
-Ids depend only on texts the user sees, so they reveal nothing, and they do not change when
-the order on screen does. The order is shuffled with a seed made of the task version and
+Ids do not change when the order on screen does. Those made from a sorted list depend
+only on texts the user sees, so they reveal nothing. The id of an option says where the
+author put it, which tells nothing as long as authors do not always put the right one
+first; what the user sees is the shuffled order.
+
+The order is shuffled with a seed made of the task version and
 the number of attempts so far: stable across page reloads, different after an attempt. A
 shuffle that would show the solution order is redone.
 """
@@ -254,7 +258,7 @@ def build_task_view(
             raise TypeError(f"predict task {task.id!r} has no reference output")
         predict = _predict_section(task, stored.reference, seed("predict"))
     elif isinstance(task, ChoiceTask | MultiTask):
-        options = [Item(id=index, text=option.text) for index, option in enumerate(task.options)]
+        options = _options(task, seed("options"))
     elif isinstance(task, MatchTask):
         match = _match_section(task, seed("match"))
 
@@ -341,6 +345,12 @@ def _predict_section(task: PredictTask, reference: PredictReference, seed: str) 
         order = stable_shuffle(range(len(canonical)), seed)
         choices = [Item(id=index, text=canonical[index].text) for index in order]
     return PredictSection(code=task.code, stdin=task.stdin, checker=task.checker, choices=choices)
+
+
+def _options(task: ChoiceTask | MultiTask, seed: str) -> list[Item]:
+    # The author's order is not shown: the right option tends to be written first.
+    order = stable_shuffle(range(len(task.options)), seed)
+    return [Item(id=index, text=task.options[index].text) for index in order]
 
 
 def _match_section(task: MatchTask, seed: str) -> MatchSection:

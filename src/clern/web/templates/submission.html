@@ -32,13 +32,14 @@
 
 {% if sub.kind == 'answer' %}
 {% set given = sub.input %}
+{% set options = P.by_id(task.options) if (same_version and task.options) else none %}
 <section class="submission__answer" aria-labelledby="answer-title">
   <h2 id="answer-title" class="section-title">Ваш ответ</h2>
   {% if given.get('type') == 'choice' %}
-    <p>{% if same_version and task.options %}{{ task.options[given.option].text|markdown_inline }}{% else %}Вариант {{ given.option + 1 }}{% endif %}</p>
+    <p>{% if options %}{{ options[given.option].text|markdown_inline }}{% else %}Вариант {{ given.option + 1 }}{% endif %}</p>
   {% elif given.get('type') == 'multi' %}
     {% if given.options %}
-    <ul>{% for option in given.options %}<li>{% if same_version and task.options %}{{ task.options[option].text|markdown_inline }}{% else %}Вариант {{ option + 1 }}{% endif %}</li>{% endfor %}</ul>
+    <ul>{% for option in given.options %}<li>{% if options %}{{ options[option].text|markdown_inline }}{% else %}Вариант {{ option + 1 }}{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="muted">Ничего не отмечено.</p>{% endif %}
   {% elif given.get('type') == 'match' %}
     <ul>

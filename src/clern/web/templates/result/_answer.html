@@ -5,7 +5,7 @@
 {% set v = r.verdict.value %}
 {% set fb = r.feedback %}
 {% set words = W.verdict(v, answer=true) %}
-{% set options = task.options if (same_version and task.options) else none %}
+{% set options = P.by_id(task.options) if (same_version and task.options) else none %}
 <div class="result result--{{ v|lower }}" data-verdict="{{ v }}">
   <div class="verdict-banner verdict-banner--{{ v|lower }}">
     {{ m.verdict_badge(v) }}

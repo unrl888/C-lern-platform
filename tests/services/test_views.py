@@ -332,15 +332,22 @@ def test_predict_free_text() -> None:
     assert view.predict.choices is None
 
 
-def test_choice_and_multi_keep_the_authored_order() -> None:
+def test_choice_and_multi_options_are_shuffled_and_keep_their_ids() -> None:
     for name in (FORMAT, TRUE_CONDITIONS):
         task = TASKS[name]
         assert isinstance(task, ChoiceTask | MultiTask)
-        view = view_of(task)
-        assert view.options is not None
-        assert [(item.id, item.text) for item in view.options] == [
-            (index, option.text) for index, option in enumerate(task.options)
-        ]
+        authored = [(index, option.text) for index, option in enumerate(task.options)]
+        shown = []
+        for attempts in range(6):
+            view = view_of(task, state(attempts=attempts))
+            assert view.options is not None
+            order = [(item.id, item.text) for item in view.options]
+            # The id of an option is its authored index, wherever it is shown.
+            assert sorted(order) == authored
+            shown.append(order)
+        # The author's order (the right option first, as a rule) is not the one on screen.
+        assert any(order != authored for order in shown)
+        assert len({tuple(order) for order in shown}) > 1
 
 
 def test_match() -> None:
@@ -376,10 +383,14 @@ def orders(view: TaskView) -> dict[str, list[int]]:
         found["match"] = [item.id for item in view.match.right]
     if view.predict is not None and view.predict.choices is not None:
         found["predict"] = [item.id for item in view.predict.choices]
+    if view.options is not None:
+        found["options"] = [item.id for item in view.options]
     return found
 
 
-@pytest.mark.parametrize("name", [COUNTDOWN, FUNCTION_TERMS, INTEGER_DIVISION])
+@pytest.mark.parametrize(
+    "name", [COUNTDOWN, FUNCTION_TERMS, INTEGER_DIVISION, FORMAT, TRUE_CONDITIONS]
+)
 def test_shuffle_is_stable_across_reloads(name: str) -> None:
     task = TASKS[name]
     first = orders(view_of(task, state(attempts=1)))
@@ -387,7 +398,9 @@ def test_shuffle_is_stable_across_reloads(name: str) -> None:
     assert orders(view_of(task, state(attempts=1))) == first
 
 
-@pytest.mark.parametrize("name", [COUNTDOWN, FUNCTION_TERMS, INTEGER_DIVISION])
+@pytest.mark.parametrize(
+    "name", [COUNTDOWN, FUNCTION_TERMS, INTEGER_DIVISION, FORMAT, TRUE_CONDITIONS]
+)
 def test_shuffle_changes_after_an_attempt(name: str) -> None:
     task = TASKS[name]
     seen = {json.dumps(orders(view_of(task, state(attempts=attempts)))) for attempts in range(6)}

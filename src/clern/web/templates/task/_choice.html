@@ -1,4 +1,5 @@
-{# choice (radio buttons) and multi (checkboxes); ids are the options' indexes. #}
+{# choice (radio buttons) and multi (checkboxes), in the view's shuffled order; an answer
+   names an option by its id. #}
 <form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/answer" hx-post="/tasks/{{ task.id }}/answer" hx-target="#result" data-busy-group>
   <fieldset class="options">
     <legend class="options__legend sr-only">{% if task.type == 'choice' %}Выберите один вариант{% else %}Отметьте все верные варианты{% endif %}</legend>

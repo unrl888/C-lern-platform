@@ -1,5 +1,5 @@
 """Small formatting helpers for the pages: numbers, sizes, durations, dates, plurals, and
-where two outputs differ. Everything returns plain text; templates escape it."""
+where two outputs differ. Text they return is plain; templates escape it."""
 
 import re
 from collections.abc import Sequence
@@ -8,12 +8,18 @@ from datetime import UTC, datetime
 from typing import Final
 
 from clern.judge.checkers import MismatchUnit
+from clern.services.views import Item
 
 NBSP: Final = " "
 LINES_SHOWN: Final = 10
 """Line numbers listed in one sentence before "…"."""
 
 _TOKEN = re.compile(r"[^ \t\n\r\f\v]+")
+
+
+def by_id(items: Sequence[Item]) -> dict[int, Item]:
+    """Items by the id an answer names them with: their order on screen is shuffled."""
+    return {item.id: item for item in items}
 
 
 def plural(number: int, one: str, few: str, many: str) -> str:
