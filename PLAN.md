@@ -55,6 +55,7 @@
 | `parsons` | собирает программу из перемешанных строк |
 | `predict` | отвечает, что выведет код |
 | `choice`, `multi`, `match` | выбор ответа, соответствия |
+| `short` | вводит короткий ответ: число или слово |
 
 Ограничения в `task.yaml`: `forbid: [if, switch, ternary, loop, goto, recursion, array, call:strlen, include:string.h]`, `require: [recursion, call:malloc]`.
 
