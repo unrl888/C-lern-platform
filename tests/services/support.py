@@ -5,6 +5,8 @@
 - `ScriptedJudge` is a fake `clern.judge.result.Judge`: it answers each call from a script
   (by source, else in order, else a default) and can be held at a gate.
 - `judge_result` and friends build realistic results.
+- `midday_zone`, `move_back`, `record_solve` and `schedule_concepts` arrange time and the
+  review schedule.
 """
 
 from __future__ import annotations
@@ -12,10 +14,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from clern.content import import_course, load_task_version, task_spec
@@ -146,6 +150,102 @@ async def set_spec(
         await session.execute(
             update(db.TaskVersion).where(db.TaskVersion.id == version_id).values(spec=spec)
         )
+
+
+# --------------------------------------------------------------------------------------
+# Time and the review schedule
+# --------------------------------------------------------------------------------------
+
+
+def midday_zone() -> str:
+    """An IANA zone in which it is about noon now: far from the 04:00 boundary of a study
+    day, so that no test can straddle two days. (`Etc/GMT-3` is three hours east.)"""
+    offset = (12 - datetime.now(UTC).hour) % 24
+    offset = offset - 24 if offset > 12 else offset
+    return "Etc/GMT" if offset == 0 else f"Etc/GMT{-offset:+d}"
+
+
+async def move_back(
+    session_factory: async_sessionmaker[AsyncSession], task_id: int, hours: float = 7
+) -> None:
+    """Move everything that happened to the task `hours` back: its attempts, its events and
+    its solve. After 7 hours the next attempt starts a new sitting."""
+    shift = timedelta(hours=hours)
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            update(db.Submission)
+            .where(db.Submission.task_id == task_id)
+            .values(
+                created_at=db.Submission.created_at - shift,
+                started_at=db.Submission.started_at - shift,
+                finished_at=db.Submission.finished_at - shift,
+            )
+        )
+        await session.execute(
+            update(db.Event)
+            .where(db.Event.task_id == task_id)
+            .values(created_at=db.Event.created_at - shift)
+        )
+        await session.execute(
+            update(db.TaskState)
+            .where(db.TaskState.task_id == task_id)
+            .values(solved_at=db.TaskState.solved_at - shift)
+        )
+
+
+async def record_solve(
+    session_factory: async_sessionmaker[AsyncSession], task_id: int, hours_ago: float
+) -> None:
+    """A judged `OK` submission `hours_ago`, written directly, and the task solved by it.
+    Nothing else: no events, no review schedule."""
+    moment = datetime.now(UTC) - timedelta(hours=hours_ago)
+    source = "int main(void) { return 0; }\n"
+    async with session_factory() as session, session.begin():
+        version = await session.scalar(
+            select(db.Task.current_version_id).where(db.Task.id == task_id)
+        )
+        session.add(
+            db.Submission(
+                task_id=task_id,
+                task_version_id=version,
+                kind="submit",
+                status="done",
+                attempt=1,
+                input={"source": source},
+                source=source,
+                verdict="OK",
+                created_at=moment,
+                started_at=moment,
+                finished_at=moment,
+            )
+        )
+        await session.execute(
+            insert(db.TaskState)
+            .values(task_id=task_id, attempts=1, solved_at=moment, solved_attempt=1)
+            .on_conflict_do_update(
+                index_elements=[db.TaskState.task_id], set_={"solved_at": moment}
+            )
+        )
+
+
+async def schedule_concepts(
+    session_factory: async_sessionmaker[AsyncSession],
+    course_id: int,
+    box: int,
+    due_on: date,
+    *concepts: str,
+) -> None:
+    """Put `concepts` in `box`, due on `due_on`, whatever their schedule was."""
+    async with session_factory() as session, session.begin():
+        for concept in concepts:
+            await session.execute(
+                insert(db.ConceptReview)
+                .values(course_id=course_id, concept=concept, box=box, due_on=due_on)
+                .on_conflict_do_update(
+                    index_elements=[db.ConceptReview.course_id, db.ConceptReview.concept],
+                    set_={"box": box, "due_on": due_on},
+                )
+            )
 
 
 # --------------------------------------------------------------------------------------
