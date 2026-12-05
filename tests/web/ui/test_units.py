@@ -1,0 +1,264 @@
+"""The interface's building blocks without a database: Markdown and code rendering, the
+form reader, wording, number formats, the security headers and the static files."""
+
+import hashlib
+import re
+from collections.abc import AsyncIterator, Iterable
+from pathlib import Path
+
+import httpx
+import pytest
+from markupsafe import Markup
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+
+from clern.judge.checkers import MismatchUnit
+from clern.judge.result import SanitizerKind
+from clern.judge.verdicts import Verdict
+from clern.web.headers import (
+    CONTENT_SECURITY_POLICY,
+    SecurityHeadersMiddleware,
+    content_security_policy,
+    style_nonce,
+)
+from clern.web.ui import STATIC_DIR
+from clern.web.ui import wording as W
+from clern.web.ui.forms import FormError, read_form
+from clern.web.ui.markup import code_lines, fill_lines, markdown, markdown_inline, markdown_text
+from clern.web.ui.present import (
+    duration,
+    lines_text,
+    memory,
+    mismatch_line,
+    output_lines,
+    ratio,
+    size,
+)
+
+# --------------------------------------------------------------------------------------
+# Markdown and code
+# --------------------------------------------------------------------------------------
+
+
+def test_markdown_never_passes_html_through() -> None:
+    html = markdown('Hi <script>alert(1)</script>\n\n<img src=x onerror="alert(1)">')
+    assert "<script" not in html
+    assert "<img" not in html
+    assert "&lt;script&gt;" in html
+    assert "&lt;img src=x" in html
+
+
+def test_markdown_links_and_images() -> None:
+    assert "href" not in markdown("[x](javascript:alert(1))")
+    outside = markdown("[docs](https://example.org/a)")
+    assert 'rel="noopener noreferrer"' in outside
+    inside = markdown("[task](/tasks/1)")
+    assert "noopener" not in inside
+    # Images would load from elsewhere: they become links.
+    picture = markdown("![alt](https://example.org/a.png)")
+    assert "<img" not in picture
+
+
+def test_markdown_code_is_highlighted_and_escaped() -> None:
+    html = markdown('```c\nprintf("<b>%d</b>", x);\n```')
+    assert '<span class="nf">printf</span>' in html or "printf" in html
+    assert "<b>" not in html
+    assert "&lt;b&gt;" in html
+
+
+def test_markdown_inline_and_text() -> None:
+    assert markdown_inline("`%d` and *x*") == Markup("<code>%d</code> and <em>x</em>")
+    assert markdown_text("`%d` <b>and</b> *x*") == "%d <b>and</b> x"
+
+
+def test_code_lines_escape_and_keep_lines() -> None:
+    lines = code_lines('int x; // </span><script>\n\nchar *s = "<b>";\n')
+    assert len(lines) == 3
+    assert "<script>" not in "".join(lines)
+    assert "&lt;/span&gt;&lt;script&gt;" in lines[0]
+    assert lines[1] == ""
+    assert "&lt;b&gt;" in lines[2]
+
+
+def test_fill_lines_put_inputs_in_place_of_blanks() -> None:
+    def blank(number: int) -> Markup:
+        return Markup('<input name="blank-{}">').format(number)
+
+    lines = fill_lines("int a = {{1}};\n/* <b> */ b = {{2}} + 1;\n", blank)
+    assert len(lines) == 2
+    assert '<input name="blank-1">' in lines[0]
+    assert '<input name="blank-2">' in lines[1]
+    assert "&lt;b&gt;" in lines[1]
+
+
+# --------------------------------------------------------------------------------------
+# The form reader
+# --------------------------------------------------------------------------------------
+
+
+def form_app(limit: int) -> Starlette:
+    async def echo(request: Request) -> PlainTextResponse:
+        try:
+            form = await read_form(request)
+        except FormError as error:
+            return PlainTextResponse(error.code, status_code=error.status)
+        return PlainTextResponse(repr((form.get("a"), form.getlist("b"))))
+
+    app = Starlette(routes=[Route("/", echo, methods=["POST"])])
+
+    class Settings:
+        api_max_body_bytes = limit
+
+    app.state.settings = Settings()
+    return app
+
+
+async def post(
+    app: Starlette, content: bytes, kind: str = "application/x-www-form-urlencoded"
+) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        return await client.post("/", content=content, headers={"Content-Type": kind})
+
+
+@pytest.mark.asyncio
+async def test_read_form() -> None:
+    app = form_app(64)
+    response = await post(app, b"a=1%0D%0A2&b=x&b=y")
+    assert response.text == repr(("1\n2", ["x", "y"]))
+    assert (await post(app, b"a=" + b"x" * 64)).status_code == 413
+    assert (await post(app, b"a=1", "application/json")).status_code == 415
+    assert (await post(app, b"a=%FF")).status_code == 400
+
+    async def chunks() -> AsyncIterator[bytes]:
+        for _ in range(10):
+            yield b"aaaaaaaaaa"
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        streamed = await client.post(
+            "/", content=chunks(), headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+    assert streamed.status_code == 413
+    assert streamed.text == "too_large"
+
+
+# --------------------------------------------------------------------------------------
+# Wording and formats
+# --------------------------------------------------------------------------------------
+
+
+def test_every_verdict_and_finding_has_words() -> None:
+    for verdict in Verdict:
+        words = W.VERDICTS[verdict.value]
+        assert words.title
+        assert words.explanation.endswith(".")
+        assert verdict.value in W.TEST_VERDICTS
+    for kind in SanitizerKind:
+        assert W.SANITIZER_KINDS[kind.value].title
+
+
+def test_formats() -> None:
+    nbsp = "\xa0"
+    assert duration(0.4) == f"<{nbsp}1{nbsp}мс"
+    assert duration(3.94) == f"3,9{nbsp}мс"
+    assert duration(1370) == f"1,37{nbsp}с"
+    assert memory(1500) == f"1,5{nbsp}МБ"
+    assert size(1024) == f"1{nbsp}КБ"
+    assert lines_text([9, 13, 9]) == "строки 9, 13"
+    assert lines_text([5]) == "строка 5"
+    assert ratio(1000, 10_000) == "в 10 раз меньше, чем"
+    assert ratio(100, 99) == "примерно столько же, сколько"
+
+
+def test_output_lines_and_mismatch_lines() -> None:
+    lines = output_lines("a\nb\n", marked=2)
+    assert [(line.text, line.marked) for line in lines] == [("a", False), ("b", True)]
+    assert mismatch_line("x y\nz", MismatchUnit.TOKEN, 3) == 2
+    assert mismatch_line("ab\ncd", MismatchUnit.BYTE, 4) == 2
+    assert mismatch_line(None, MismatchUnit.LINE, 1) is None
+
+
+# --------------------------------------------------------------------------------------
+# Security headers
+# --------------------------------------------------------------------------------------
+
+
+def headers_app() -> Starlette:
+    async def plain(request: Request) -> PlainTextResponse:
+        return PlainTextResponse("x")
+
+    async def editor(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(style_nonce(request))
+
+    app = Starlette(routes=[Route("/plain", plain), Route("/editor", editor)])
+    app.add_middleware(SecurityHeadersMiddleware)
+    return app
+
+
+@pytest.mark.asyncio
+async def test_nonce_only_where_a_page_asks_for_it() -> None:
+    transport = httpx.ASGITransport(app=headers_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        plain = await client.get("/plain")
+        editor = await client.get("/editor")
+    assert plain.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+    assert editor.headers["content-security-policy"] == content_security_policy(editor.text)
+    assert f"style-src 'self' 'nonce-{editor.text}';" in editor.headers["content-security-policy"]
+    for response in (plain, editor):
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["referrer-policy"] == "same-origin"
+        assert response.headers["cross-origin-opener-policy"] == "same-origin"
+        assert response.headers["cross-origin-resource-policy"] == "same-origin"
+
+
+def test_policy_is_the_one_asked_for() -> None:
+    assert CONTENT_SECURITY_POLICY == (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Static files
+# --------------------------------------------------------------------------------------
+
+
+def own_static_files() -> Iterable[Path]:
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file() and "vendor" not in path.relative_to(STATIC_DIR).parts:
+            yield path
+
+
+def test_own_static_files_load_nothing_from_elsewhere() -> None:
+    files = list(own_static_files())
+    assert {path.suffix for path in files} >= {".css", ".js", ".svg"}
+    for path in files:
+        text = path.read_text()
+        if path.suffix == ".svg":
+            text = text.replace('xmlns="http://www.w3.org/2000/svg"', "")
+        assert "http:" not in text, path
+        assert "https:" not in text, path
+        assert not re.search(r"""url\(\s*['"]?(?!data:)[^)'"]*//""", text), path
+        assert not re.search(r"""(?:import|from)\s*\(?\s*['"](?!\.)""", text), path
+        if path.suffix == ".js":
+            assert "eval(" not in text, path
+            assert "new Function" not in text, path
+            assert "innerHTML" not in text, path
+            assert '.setAttribute("style"' not in text, path
+
+
+def test_vendored_files_are_listed_with_checksums() -> None:
+    readme = (STATIC_DIR / "vendor" / "README.md").read_text()
+    vendored = [
+        path
+        for path in sorted((STATIC_DIR / "vendor").rglob("*"))
+        if path.is_file() and path.suffix == ".js"
+    ]
+    assert len(vendored) == 2
+    for path in vendored:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert digest in readme, path

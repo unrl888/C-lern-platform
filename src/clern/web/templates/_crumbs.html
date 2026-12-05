@@ -1,0 +1,8 @@
+{% if place %}
+<nav class="crumbs" aria-label="Где вы">
+  <ol class="crumbs__list">
+    <li><a href="/courses/{{ place.course.id }}">{{ place.course.title }}</a></li>
+    {% if place.lesson %}<li><a href="/courses/{{ place.course.id }}#lesson-{{ place.lesson.id }}">{{ place.lesson_number }}. {{ place.lesson.title }}</a></li>{% endif %}
+  </ol>
+</nav>
+{% endif %}

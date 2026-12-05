@@ -1,0 +1,64 @@
+{# A checked answer to a question. Context: sub (with a PublicAnswerResult), task,
+   same_version (option ids name the options of the task as it is now). #}
+{% import "_macros.html" as m %}
+{% set r = sub.result %}
+{% set v = r.verdict.value %}
+{% set fb = r.feedback %}
+{% set words = W.verdict(v, answer=true) %}
+{% set options = task.options if (same_version and task.options) else none %}
+<div class="result result--{{ v|lower }}" data-verdict="{{ v }}">
+  <div class="verdict-banner verdict-banner--{{ v|lower }}">
+    {{ m.verdict_badge(v) }}
+    <div class="verdict-banner__text">
+      <p class="verdict-banner__title">{{ words.title }}</p>
+      <p class="verdict-banner__explanation">{{ words.explanation }}</p>
+    </div>
+  </div>
+  <p class="result__meta">Ответ №{{ sub.attempt }} · {{ m.moment(sub.created_at) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></p>
+
+  {% if fb.type == 'choice' %}
+    {% if fb.explain %}
+    <div class="feedback">
+      {% if options %}<p class="feedback__option">Вы выбрали: {{ options[fb.option].text|markdown_inline }}</p>{% endif %}
+      <div class="prose">{{ fb.explain|markdown }}</div>
+    </div>
+    {% endif %}
+  {% elif fb.type == 'multi' %}
+    {% if fb.wrong %}
+    <p>Лишние отметки: {% for option in fb.wrong %}{% if options %}{{ options[option].text|markdown_inline }}{% else %}вариант {{ option + 1 }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    {% endif %}
+    {% if fb.missed %}
+    <p>Отмечены не все верные варианты: не хватает {{ P.count(fb.missed, 'варианта', 'вариантов', 'вариантов') }}.</p>
+    {% endif %}
+    {% for item in fb.explain %}
+    <div class="feedback">
+      <p class="feedback__option">{% if options %}{{ options[item.option].text|markdown_inline }}{% else %}Вариант {{ item.option + 1 }}{% endif %}</p>
+      <div class="prose">{{ item.text|markdown }}</div>
+    </div>
+    {% endfor %}
+  {% elif fb.type == 'match' %}
+    <ul class="match-feedback">
+      {% for ok in fb.correct %}
+      <li class="match-feedback__item match-feedback__item--{{ 'ok' if ok else 'wrong' }}">
+        <span class="match-feedback__mark" aria-hidden="true">{{ '✓' if ok else '✗' }}</span>
+        {% if same_version and task.match %}{{ task.match.left[loop.index0].text|markdown_inline }}{% else %}Пара {{ loop.index }}{% endif %} — {{ 'верно' if ok else 'неверно' }}
+      </li>
+      {% endfor %}
+    </ul>
+  {% elif fb.type == 'predict' %}
+    {% set mm = fb.check.mismatch %}
+    {% if mm %}
+    <p class="mismatch">
+      {% if mm.actual is none %}Ваш ответ закончился раньше настоящего вывода: {{ W.mismatch_place(mm.unit, mm.index) }} у вас уже ничего нет.
+      {% else %}Ваш ответ расходится с настоящим выводом {{ W.mismatch_place(mm.unit, mm.index) }}: у вас «<code class="fragment">{{ P.visible_whitespace(mm.actual) if v == 'PE' else mm.actual }}</code>».{% endif %}
+    </p>
+    {% endif %}
+  {% endif %}
+
+  {% if v == 'OK' and task and task.explanation %}
+  <section class="result__section panel panel--success">
+    <h3 class="result__title">Разбор</h3>
+    <div class="prose">{{ task.explanation|markdown }}</div>
+  </section>
+  {% endif %}
+</div>

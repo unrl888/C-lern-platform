@@ -7,14 +7,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import make_url
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from clern import __version__
 from clern.config import Settings, get_settings
 from clern.db.session import create_engine, create_sessionmaker
 from clern.log import configure_logging, get_logger
 from clern.services.listen import CompletionWatcher
-from clern.web import api, health
+from clern.web import api, health, ui
+from clern.web.headers import SecurityHeadersMiddleware
 from clern.web.middleware import RequestContextMiddleware
 from clern.web.perimeter import PerimeterMiddleware
 
@@ -63,9 +66,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
-    # The middleware added last is the outermost: refusals are logged with a request id.
+    # The middleware added last is the outermost. The request context wraps the perimeter,
+    # so refusals are logged with a request id; the security headers wrap both, so every
+    # response carries them: pages, fragments, static files, API answers, the perimeter's
+    # refusals and the plain 500 sent after an unhandled exception.
     app.add_middleware(PerimeterMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    # Unknown paths get an HTML page, except under /api (see `ui.http_error_page`).
+    app.add_exception_handler(StarletteHTTPException, ui.http_error_page)
     app.include_router(health.router)
     app.include_router(api.router)
+    app.include_router(ui.router)
+    app.mount("/static", StaticFiles(directory=ui.STATIC_DIR), name="static")
     return app

@@ -1,0 +1,17 @@
+{# program, function, fix: a code editor (a textarea without JavaScript). #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group>
+  <div class="field">
+    <div class="field__row">
+      <label class="field__label" id="source-label" for="source">{% if task.code.function %}Функция <code>{{ task.code.function }}</code>{% elif task.type == 'fix' %}Программа с ошибкой — исправьте её{% else %}Ваша программа{% endif %}</label>
+      <button type="button" class="button button--quiet button--small" data-reset-code hidden>Вернуть исходный код</button>
+    </div>
+    <textarea id="source" name="source" class="code-input" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" data-editor data-storage-key="clern:code:{{ task.id }}:v{{ task.version }}">{{ "\n" }}{{ task.code.starter }}</textarea>
+    <p class="field__help" id="source-help" data-editor-status aria-live="polite"></p>
+  </div>
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">Отправить на проверку</button>
+    <span class="kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
+  </div>
+  <div id="result" class="result-slot" aria-live="polite"></div>
+  {% include "task/_run.html" %}
+</form>

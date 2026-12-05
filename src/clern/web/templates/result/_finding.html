@@ -1,0 +1,14 @@
+{# One sanitizer finding. Context: finding (PublicSanitizer or SanitizerFinding), where
+   (which tests, in words, or none) and tests (how many). The message and the report are
+   absent for hidden tests. #}
+{% set words = W.SANITIZER_KINDS[finding.kind] %}
+<div class="finding">
+  <p class="finding__title">{{ words.title }}</p>
+  <p>{{ words.explanation }}</p>
+  <p class="finding__place"><span class="finding__label">Где:</span> {{ W.sanitizer_place(finding.file, finding.line, finding.function) }}</p>
+  {% if where %}<p class="finding__place"><span class="finding__label">{{ "Тесты" if tests > 1 else "Тест" }}:</span> {{ where }}</p>{% endif %}
+  {% if finding.message %}<p class="finding__message"><span class="finding__label">Сообщение:</span> <code>{{ finding.message }}</code></p>{% endif %}
+  {% if finding.report %}
+  <details class="finding__report"><summary>Полный отчёт санитайзера</summary><pre class="compiler">{{ "\n" }}{{ finding.report }}</pre></details>
+  {% endif %}
+</div>

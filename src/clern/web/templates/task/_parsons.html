@@ -1,0 +1,37 @@
+{# parsons: lines to put in order, by buttons, by keyboard or by dragging. The script keeps
+   one hidden `order` field per chosen line. #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group data-parsons data-storage-key="clern:parsons:{{ task.id }}:v{{ task.version }}">
+  <div class="parsons">
+    <section class="parsons__column" aria-labelledby="parsons-pool-title">
+      <h3 id="parsons-pool-title" class="parsons__title">Строки</h3>
+      <ul class="parsons__list parsons__list--pool" data-parsons-pool data-empty="Все строки перенесены">
+        {%- for block in task.parsons.blocks -%}
+        <li class="parsons__item" data-parsons-item data-id="{{ block.id }}" data-pos="{{ loop.index0 }}" data-text="{{ block.text }}" draggable="true">
+          <code class="parsons__code">{{ block.text }}</code>
+          <span class="parsons__buttons">
+            <button type="button" class="icon-button" data-action="add" title="Добавить в программу" aria-label="Добавить в программу: {{ block.text }}">→</button>
+            <button type="button" class="icon-button" data-action="up" title="Выше" aria-label="Выше: {{ block.text }}">↑</button>
+            <button type="button" class="icon-button" data-action="down" title="Ниже" aria-label="Ниже: {{ block.text }}">↓</button>
+            <button type="button" class="icon-button" data-action="remove" title="Убрать из программы" aria-label="Убрать из программы: {{ block.text }}">✕</button>
+          </span>
+        </li>
+        {%- endfor -%}
+      </ul>
+    </section>
+    <section class="parsons__column" aria-labelledby="parsons-answer-title">
+      <h3 id="parsons-answer-title" class="parsons__title">Ваша программа</h3>
+      <ol class="parsons__list parsons__list--answer" data-parsons-answer data-empty="Добавляйте сюда строки кнопкой → или перетаскиванием"></ol>
+      <div data-parsons-inputs hidden></div>
+    </section>
+  </div>
+  <p class="field__help">Кнопки: <kbd>→</kbd> добавить строку, <kbd>↑</kbd> <kbd>↓</kbd> переставить, <kbd>✕</kbd> убрать. Строки можно перетаскивать мышью. Отступы расставятся сами.</p>
+  <p class="sr-only" data-parsons-live aria-live="polite"></p>
+  <noscript><p class="message message--error">Чтобы собирать программу из строк, нужен JavaScript.</p></noscript>
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">Отправить на проверку</button>
+    <button type="button" class="button button--quiet" data-reset-parsons hidden>Начать заново</button>
+    <span class="kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
+  </div>
+  <div id="result" class="result-slot" aria-live="polite"></div>
+  {% include "task/_run.html" %}
+</form>

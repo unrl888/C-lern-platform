@@ -1,0 +1,8 @@
+{% import "_macros.html" as m %}
+<section class="program" aria-labelledby="program-title">
+  <h3 id="program-title" class="subsection-title">Программа</h3>
+  {{ m.code_listing(marked_code(task.predict.code, []), 'Программа на C') }}
+  {% if task.predict.stdin %}
+  {{ m.plain_block(task.predict.stdin, 'На вход программе подаётся') }}
+  {% endif %}
+</section>

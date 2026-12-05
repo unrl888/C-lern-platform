@@ -1,0 +1,787 @@
+"""The HTML interface: every page and task type renders, and the flows work end to end
+(submit, run, answer, hints, solution, history), with and without htmx; the result
+fragment shows every verdict and state."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import select, update
+
+from clern import services
+from clern.db import models as db
+from clern.judge.checkers import CheckOutcome, CheckResult, Mismatch, MismatchUnit
+from clern.judge.result import (
+    CustomRunResult,
+    JudgeResult,
+    Phase,
+    PhaseResult,
+    SanitizerFinding,
+    SanitizerKind,
+)
+from clern.judge.rules import RuleKind, Violation
+from clern.judge.verdicts import Verdict
+from clern.sandbox.models import RunStatus
+from clern.services import TaskView
+from clern.tasks.models import ChoiceTask, MatchTask, ParsonsTask, ProgramTask
+from clern.web.ui import wording as W
+
+from ...services.support import (
+    AVERAGE,
+    BINARY,
+    COUNTDOWN,
+    DIGIT_SUM,
+    FACTS,
+    FORMAT,
+    FUNCTION_TERMS,
+    INTEGER_DIVISION,
+    RECURSIVE_SUM,
+    SECONDS,
+    SUM_AND_MAX,
+    SUM_TO_N,
+    TRUE_CONDITIONS,
+    ScriptedJudge,
+    Seeded,
+    compile_result,
+    demo_tasks,
+    judge_result,
+    outcome,
+    wrong_on_every_test,
+)
+from .support import (
+    HTMX,
+    Factory,
+    Page,
+    page,
+    parse,
+    post_form,
+    process,
+    submission_id,
+)
+
+pytestmark = [pytest.mark.db, pytest.mark.asyncio(loop_scope="session")]
+
+TASKS = demo_tasks()
+SOURCE = "int main(void) { return 0; }\n"
+ALL_TASKS = [
+    INTEGER_DIVISION,
+    FORMAT,
+    SECONDS,
+    AVERAGE,
+    TRUE_CONDITIONS,
+    SUM_TO_N,
+    COUNTDOWN,
+    SUM_AND_MAX,
+    FUNCTION_TERMS,
+    RECURSIVE_SUM,
+    DIGIT_SUM,
+    BINARY,
+]
+USER_EVENTS = db.Event.kind != "content_imported"
+
+
+def editor_text(found: Page) -> str:
+    """The text inside the code textarea (the parser keeps it as data)."""
+    return found.text
+
+
+async def event_kinds(factory: Factory) -> list[str]:
+    async with factory() as session:
+        query = select(db.Event.kind).where(USER_EVENTS).order_by(db.Event.id)
+        return list((await session.scalars(query)).all())
+
+
+async def task_view(factory: Factory, task_id: int) -> TaskView:
+    async with factory() as session:
+        return await services.task_view(session, task_id)
+
+
+# --------------------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------------------
+
+
+async def test_home_goes_to_the_only_course(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    response = await client.get("/")
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/courses/{seeded.course_id}"
+
+
+async def test_home_lists_several_courses(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    async with session_factory() as session, session.begin():
+        session.add(db.Course(slug="second", title="Второй курс", description=None, std="c99"))
+    found = await page(client, "/")
+    assert "Демо-курс" in found.text
+    assert "Второй курс" in found.text
+    assert found.find("a", href=f"/courses/{seeded.course_id}")
+
+
+async def test_course_page(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    found = await page(client, f"/courses/{seeded.course_id}")
+    for name in ALL_TASKS:
+        assert TASKS[name].title in found.text
+        assert found.find("a", href=f"/tasks/{seeded[name]}")
+    for words in ("Программа", "Заполнить пропуски", "Собрать из строк", "Сопоставление"):
+        assert words in found.text
+    assert "Решено 0 из 12" in found.text.replace("\xa0", " ")
+    assert found.find("progress")
+
+
+async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    for name in ALL_TASKS:
+        task = TASKS[name]
+        found = await page(client, f"/tasks/{seeded[name]}")
+        assert task.title in found.text, name
+        assert W.TASK_TYPES[task.type] in found.text, name
+        form = found.find("form", id="work-form")
+        assert len(form) == 1, name
+        match task.type:
+            case "program" | "function" | "fix":
+                (editor,) = found.find("textarea", name="source")
+                assert "data-editor" in editor.attrs
+                assert editor.attrs["data-storage-key"] == f"clern:code:{seeded[name]}:v1"
+                assert found.find("textarea", name="stdin")  # run on my input
+                (run,) = found.find("button", formaction=f"/tasks/{seeded[name]}/run")
+                assert run.attrs["hx-post"] == f"/tasks/{seeded[name]}/run"
+                assert found.find("meta", name="clern-style-nonce")
+            case "fill":
+                assert len(found.find("input", class_="blank")) == len(task.blanks)
+            case "parsons":
+                assert found.find("form", data_parsons="")
+                assert len(found.find("li", class_="parsons__item")) >= 3
+            case "choice":
+                assert len(found.find("input", type="radio", name="option")) == len(task.options)
+            case "multi":
+                assert len(found.find("input", type="checkbox", name="option")) == len(task.options)
+            case "match":
+                assert isinstance(task, MatchTask)
+                assert len(found.find("select", class_="select")) == len(task.pairs)
+            case "short":
+                assert found.find("input", name="text")
+            case "predict":
+                assert found.find("input", type="radio", name="choice")
+                assert "Программа" in found.text
+        if task.type not in ("program", "function", "fix"):
+            assert not found.find("meta", name="clern-style-nonce"), name
+
+
+async def test_code_task_shows_examples_and_limits(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+) -> None:
+    found = await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert "Пример 1 — равные числа" in found.text
+    assert "2 2 2" in found.text
+    assert "1 2 4" in found.text
+    assert "ещё на 3 скрытых тестах" in found.text
+    assert "Время: 1 с на тест" in found.text
+    # The starter code is in the editor.
+    task = TASKS[AVERAGE]
+    assert isinstance(task, ProgramTask)
+    assert task.template
+    assert task.template.splitlines()[0] in editor_text(found)
+    binary = await page(client, f"/tasks/{seeded[BINARY]}")
+    assert "Ограничения задачи" in binary.text
+    assert "Нельзя: циклы" in binary.text
+    assert "Обязательно: рекурсия" in binary.text
+
+
+async def test_task_navigation(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    first = await page(client, f"/tasks/{seeded[INTEGER_DIVISION]}")
+    assert not first.find("a", rel="prev")
+    assert first.find("a", href=f"/tasks/{seeded[FORMAT]}", rel="next")
+    last = await page(client, f"/tasks/{seeded[BINARY]}")
+    assert last.find("a", href=f"/tasks/{seeded[DIGIT_SUM]}", rel="prev")
+    assert "Урок 3 · задача 4 из 4" in last.text
+
+
+async def test_opening_a_task_is_recorded(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert await event_kinds(session_factory) == ["task_opened"]
+
+
+# --------------------------------------------------------------------------------------
+# Submitting code
+# --------------------------------------------------------------------------------------
+
+
+async def test_submit_without_javascript(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    response = await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
+    number = submission_id(response)
+
+    pending = await page(client, f"/submissions/{number}")
+    assert "В очереди на проверку" in pending.text
+    (poll,) = pending.find(data_pending="")
+    assert poll.attrs["hx-get"] == f"/submissions/{number}/result?wait=25"
+
+    judge = ScriptedJudge()
+    await process(session_factory, app_database_url, judge)
+    assert judge.calls[0].source == SOURCE
+    done = await page(client, f"/submissions/{number}")
+    assert W.VERDICTS["OK"].title in done.text
+    assert "Попытка №1" in done.text
+    assert await event_kinds(session_factory) == ["submission_created", "submission_judged"]
+
+
+async def test_submit_with_htmx_returns_the_pending_fragment(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    response = await post_form(
+        client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE}, htmx=True
+    )
+    assert response.status_code == 202
+    assert response.headers["hx-trigger"] == "clern-attempts-changed"
+    assert "<html" not in response.text
+    fragment = parse(response.text)
+    (poll,) = fragment.find(data_pending="")
+    number = int(poll.attrs["hx-get"].split("/")[2])
+
+    async def finish() -> None:
+        await asyncio.sleep(0.2)
+        await process(session_factory, app_database_url, ScriptedJudge())
+
+    # The long poll answers as soon as the submission is judged.
+    waited, _ = await asyncio.gather(
+        client.get(f"/submissions/{number}/result?wait=10", headers=HTMX), finish()
+    )
+    assert waited.status_code == 200
+    assert waited.headers["hx-trigger"] == "clern-attempts-changed"
+    assert W.VERDICTS["OK"].title in parse(waited.text).text
+
+    attempts = await client.get(f"/tasks/{seeded[AVERAGE]}/attempts", headers=HTMX)
+    assert attempts.status_code == 200
+    assert "№1" in parse(attempts.text).text
+
+
+async def test_pending_fragment_without_wait_answers_at_once(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+) -> None:
+    number = submission_id(
+        await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
+    )
+    response = await client.get(f"/submissions/{number}/result", headers=HTMX)
+    assert response.status_code == 200
+    assert "hx-trigger" not in response.headers
+    assert "В очереди" in parse(response.text).text
+
+
+async def test_run_on_my_input(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    response = await post_form(
+        client, f"/tasks/{seeded[AVERAGE]}/run", {"source": SOURCE, "stdin": "1 2 <b>3</b>\r\n"}
+    )
+    number = submission_id(response)
+    judge = ScriptedJudge()
+    await process(session_factory, app_database_url, judge)
+    assert judge.calls[0].method == "run_custom"
+    assert judge.calls[0].stdin == b"1 2 <b>3</b>\n"  # CRLF from the form becomes LF
+    found = await page(client, f"/submissions/{number}")
+    assert "Запуск на своём вводе" in found.text
+    assert "1 2 <b>3</b>" in found.text  # the echoed output, as text
+    assert "Программа завершилась нормально" in found.text
+
+    # A run with htmx does not refresh the list of attempts.
+    again = await post_form(
+        client, f"/tasks/{seeded[AVERAGE]}/run", {"source": SOURCE, "stdin": ""}, htmx=True
+    )
+    assert again.status_code == 202
+    assert "hx-trigger" not in again.headers
+
+
+async def test_fill_submission(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    task = await task_view(session_factory, seeded[SECONDS])
+    assert task.fill is not None
+    fields = {f"blank-{number}": f"/ fill{number}" for number in task.fill.blanks}
+    submission_id(await post_form(client, f"/tasks/{seeded[SECONDS]}/submit", fields))
+    judge = ScriptedJudge()
+    await process(session_factory, app_database_url, judge)
+    for number in task.fill.blanks:
+        assert f"/ fill{number}" in judge.calls[0].source
+
+
+async def test_parsons_submission(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    spec = TASKS[COUNTDOWN]
+    assert isinstance(spec, ParsonsTask)
+    task = await task_view(session_factory, seeded[COUNTDOWN])
+    assert task.parsons is not None
+    # Some lines repeat (`}`): any of the equal blocks will do, each used once.
+    by_text: dict[str, list[int]] = {}
+    for block in task.parsons.blocks:
+        by_text.setdefault(block.text.strip(), []).append(block.id)
+    order = [by_text[line.strip()].pop() for line in spec.blocks]
+    response = await post_form(
+        client, f"/tasks/{seeded[COUNTDOWN]}/submit", [("order", str(i)) for i in order]
+    )
+    submission_id(response)
+    judge = ScriptedJudge()
+    await process(session_factory, app_database_url, judge)
+    assert judge.calls[0].source == ParsonsTask.assemble(spec.blocks)
+
+
+async def test_parsons_without_lines_is_refused(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+) -> None:
+    response = await post_form(client, f"/tasks/{seeded[COUNTDOWN]}/submit", {}, htmx=True)
+    assert response.status_code == 422
+    assert W.INVALID_INPUT["empty_order"] in parse(response.text).text
+
+
+# --------------------------------------------------------------------------------------
+# Answers
+# --------------------------------------------------------------------------------------
+
+
+async def answer_page(client: httpx.AsyncClient, task_id: int, data: Any) -> Page:
+    number = submission_id(await post_form(client, f"/tasks/{task_id}/answer", data))
+    return await page(client, f"/submissions/{number}")
+
+
+async def test_choice_answers(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+) -> None:
+    spec = TASKS[FORMAT]
+    assert isinstance(spec, ChoiceTask)
+    right = next(i for i, option in enumerate(spec.options) if option.correct)
+    wrong = next(i for i, option in enumerate(spec.options) if not option.correct)
+    found = await answer_page(client, seeded[FORMAT], {"option": str(wrong)})
+    assert W.ANSWER_VERDICTS["WA"].title in found.text
+    assert "Ваш ответ" in found.text
+    found = await answer_page(client, seeded[FORMAT], {"option": str(right)})
+    assert W.ANSWER_VERDICTS["OK"].title in found.text
+
+
+async def test_multi_answer(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    spec = TASKS[TRUE_CONDITIONS]
+    right = [("option", str(i)) for i, option in enumerate(spec.options) if option.correct]  # type: ignore[attr-defined]
+    found = await answer_page(client, seeded[TRUE_CONDITIONS], right)
+    assert W.ANSWER_VERDICTS["OK"].title in found.text
+
+
+async def test_match_answer(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    spec = TASKS[FUNCTION_TERMS]
+    assert isinstance(spec, MatchTask)
+    task = await task_view(session_factory, seeded[FUNCTION_TERMS])
+    assert task.match is not None
+    right_ids = {item.text.strip(): item.id for item in task.match.right}
+    fields = {
+        f"right-{left.id}": str(right_ids[spec.pairs[left.id].right.strip()])
+        for left in task.match.left
+    }
+    found = await answer_page(client, seeded[FUNCTION_TERMS], fields)
+    assert W.ANSWER_VERDICTS["OK"].title in found.text
+
+    fields[f"right-{task.match.left[0].id}"] = ""
+    response = await post_form(client, f"/tasks/{seeded[FUNCTION_TERMS]}/answer", fields)
+    assert response.status_code == 422
+    assert W.FORM_ERRORS["match_all"] in parse(response.text).text
+
+
+async def test_short_answer(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    found = await answer_page(client, seeded[RECURSIVE_SUM], {"text": "9"})
+    assert W.ANSWER_VERDICTS["WA"].title in found.text
+    found = await answer_page(client, seeded[RECURSIVE_SUM], {"text": " 10 "})
+    assert W.ANSWER_VERDICTS["OK"].title in found.text
+
+
+async def test_predict_answer(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    task = await task_view(session_factory, seeded[INTEGER_DIVISION])
+    assert task.predict is not None
+    assert task.predict.choices is not None
+    right = next(choice.id for choice in task.predict.choices if choice.text == "3\n2\n-3")
+    wrong = next(choice.id for choice in task.predict.choices if choice.text == "3\n2\n-4")
+    found = await answer_page(client, seeded[INTEGER_DIVISION], {"choice": str(wrong)})
+    assert W.ANSWER_VERDICTS["WA"].title in found.text
+    found = await answer_page(client, seeded[INTEGER_DIVISION], {"choice": str(right)})
+    assert W.ANSWER_VERDICTS["OK"].title in found.text
+    # Solved: the task page now shows the explanation.
+    solved = await page(client, f"/tasks/{seeded[INTEGER_DIVISION]}")
+    assert "Разбор" in solved.text
+
+
+async def test_answer_with_htmx(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    response = await post_form(
+        client, f"/tasks/{seeded[RECURSIVE_SUM]}/answer", {"text": "10"}, htmx=True
+    )
+    assert response.status_code == 200
+    assert response.headers["hx-trigger"] == "clern-attempts-changed"
+    assert W.ANSWER_VERDICTS["OK"].title in parse(response.text).text
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "status", "message"),
+    [
+        (FORMAT, {}, 422, W.FORM_ERRORS["choose_option"]),
+        (FORMAT, {"option": "x"}, 400, W.FORM_ERRORS["malformed"]),
+        (TRUE_CONDITIONS, {}, 422, W.FORM_ERRORS["choose_some"]),
+        (RECURSIVE_SUM, {"text": "   "}, 422, W.FORM_ERRORS["empty_answer"]),
+        (RECURSIVE_SUM, {"text": "1\x000"}, 422, W.INVALID_INPUT["nul_character"]),
+        (FORMAT, {"option": "9"}, 422, W.INVALID_INPUT["malformed_answer"]),
+        (AVERAGE, {"text": "10"}, 422, W.INVALID_INPUT["not_a_question"]),
+    ],
+)
+async def test_refused_answers_are_explained(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    name: str,
+    data: dict[str, str],
+    status: int,
+    message: str,
+) -> None:
+    url = f"/tasks/{seeded[name]}/answer"
+    fragment = await post_form(client, url, data, htmx=True)
+    assert fragment.status_code == status
+    assert "<html" not in fragment.text
+    assert message in parse(fragment.text).text
+    full = await post_form(client, url, data)
+    assert full.status_code == status
+    assert message in parse(full.text).text
+    assert "<html" in full.text
+
+
+# --------------------------------------------------------------------------------------
+# Hints, solution, history
+# --------------------------------------------------------------------------------------
+
+
+async def test_hints_one_by_one(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    hints = TASKS[AVERAGE].hints
+    assert len(hints) == 2
+    before = await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert "0 из 2" in before.text
+
+    response = await post_form(client, f"/tasks/{seeded[AVERAGE]}/hints")
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/tasks/{seeded[AVERAGE]}#hints"
+    after = await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert hints[0] in after.text
+    assert "1 из 2" in after.text
+    assert "Поделите на" not in after.text  # the second hint is still hidden
+
+    fragment = await post_form(client, f"/tasks/{seeded[AVERAGE]}/hints", htmx=True)
+    assert fragment.status_code == 200
+    shown = parse(fragment.text)
+    assert "Поделите на" in shown.text
+    assert "2 из 2" in shown.text
+    assert shown.find("li", class_="hint", tabindex="-1")  # the new one takes focus
+    assert not shown.find("button")  # nothing left to reveal
+    kinds = await event_kinds(session_factory)
+    assert kinds.count("hint_revealed") == 2
+
+
+async def test_solution_behind_a_confirmation(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+) -> None:
+    spec = TASKS[AVERAGE]
+    assert isinstance(spec, ProgramTask)
+    marker = "(a + b + c) / 3.0;"
+    task_page = await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert "Показать решение" in task_page.text
+    assert marker not in task_page.text
+    confirm = await page(client, f"/tasks/{seeded[AVERAGE]}/solution")
+    assert marker not in confirm.text
+    assert "solution_viewed" not in await event_kinds(session_factory)
+
+    response = await post_form(client, f"/tasks/{seeded[AVERAGE]}/solution")
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/tasks/{seeded[AVERAGE]}/solution"
+    shown = await page(client, f"/tasks/{seeded[AVERAGE]}/solution")
+    assert marker in shown.text
+    assert "solution_viewed" in await event_kinds(session_factory)
+
+    fragment = await post_form(client, f"/tasks/{seeded[AVERAGE]}/solution", htmx=True)
+    assert fragment.status_code == 200
+    assert marker in parse(fragment.text).text
+
+
+async def test_no_solution_for_questions(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    found = await page(client, f"/tasks/{seeded[FORMAT]}/solution", status=422)
+    assert W.INVALID_INPUT["no_solution"] in found.text
+    response = await post_form(client, f"/tasks/{seeded[FORMAT]}/solution", htmx=True)
+    assert response.status_code == 422
+    assert W.INVALID_INPUT["no_solution"] in parse(response.text).text
+
+
+async def test_history(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    task_id = seeded[AVERAGE]
+    for _ in range(3):
+        submission_id(await post_form(client, f"/tasks/{task_id}/submit", {"source": SOURCE}))
+    submission_id(
+        await post_form(client, f"/tasks/{task_id}/run", {"source": SOURCE, "stdin": "1"})
+    )
+    await process(session_factory, app_database_url, ScriptedJudge(), count=4)
+
+    everything = await page(client, f"/tasks/{task_id}/history")
+    rows = everything.find("tr")
+    assert len(rows) == 1 + 4
+    assert "запуск" in everything.text
+    assert "№3" in everything.text
+    runs = await page(client, f"/tasks/{task_id}/history?kind=run")
+    assert len(runs.find("tr")) == 1 + 1
+    submits = await page(client, f"/tasks/{task_id}/history?kind=submit")
+    assert len(submits.find("tr")) == 1 + 3
+
+    links = [
+        element.attrs["href"]
+        for element in submits.find("a")
+        if element.attrs.get("href", "").startswith("/submissions/")
+    ]
+    newest = int(links[0].rsplit("/", 1)[1])
+    older = await page(client, f"/tasks/{task_id}/history?kind=submit&before={newest}")
+    assert len(older.find("tr")) == 1 + 2
+    # Junk in the query is ignored rather than refused.
+    await page(client, f"/tasks/{task_id}/history?kind=bogus&before=abc")
+
+    # The task page lists the latest attempts.
+    task_page = await page(client, f"/tasks/{task_id}")
+    assert len(task_page.find("li", class_="attempt")) == 3
+
+
+async def test_history_of_a_question(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    await answer_page(client, seeded[RECURSIVE_SUM], {"text": "9"})
+    found = await page(client, f"/tasks/{seeded[RECURSIVE_SUM]}/history")
+    assert W.ANSWER_VERDICTS["WA"].title in found.text
+    assert not found.find("a", href=f"/tasks/{seeded[RECURSIVE_SUM]}/history?kind=run")
+
+
+# --------------------------------------------------------------------------------------
+# Every verdict and state of the result fragment
+# --------------------------------------------------------------------------------------
+
+
+def mismatch(index: int) -> CheckResult:
+    return CheckResult(
+        outcome=CheckOutcome.WRONG_ANSWER,
+        mismatch=Mismatch(unit=MismatchUnit.LINE, index=index, expected="x", actual="x "),
+    )
+
+
+def limited(verdict: Verdict, status: RunStatus) -> JudgeResult:
+    test = outcome(0, verdict).model_copy(update={"status": status, "exit_code": None})
+    return judge_result(verdict, tests=[test])
+
+
+def compile_error() -> JudgeResult:
+    failed = compile_result("solution.c:1:5: error: expected ';' before '}' token", ok=False)
+    return JudgeResult(
+        verdict=Verdict.CE,
+        phase=Phase.DEBUG,
+        facts=None,
+        debug=PhaseResult(phase=Phase.DEBUG, compile=failed, verdict=Verdict.CE),
+        duration_ms=10.0,
+    )
+
+
+def sanitizer_finding() -> JudgeResult:
+    finding = SanitizerFinding(
+        kind=SanitizerKind.INDEX_OUT_OF_BOUNDS,
+        message="index 3 out of bounds for type 'int [3]'",
+        file="solution.c",
+        line=1,
+        function="main",
+        report="solution.c:1:17: runtime error: index 3 out of bounds",
+    )
+    test = outcome(0, Verdict.SAN).model_copy(update={"sanitizer": finding, "exit_code": 86})
+    return judge_result(Verdict.SAN, tests=[test])
+
+
+def rule_violation() -> JudgeResult:
+    violation = Violation(kind=RuleKind.FORBID, item="loop", count=1, lines=[1])
+    return JudgeResult(
+        verdict=Verdict.RV,
+        facts=FACTS,
+        violations=[violation],
+        debug=PhaseResult(
+            phase=Phase.DEBUG,
+            compile=compile_result(),
+            tests=[outcome(0)],
+            verdict=Verdict.OK,
+        ),
+        duration_ms=10.0,
+    )
+
+
+def runtime_error() -> JudgeResult:
+    test = outcome(0, Verdict.RE).model_copy(
+        update={"status": RunStatus.SIGNALED, "exit_code": None, "signal": 11}
+    )
+    return judge_result(Verdict.RE, tests=[test])
+
+
+def presentation_error() -> JudgeResult:
+    test = outcome(0, Verdict.PE, stdout=b"2.000000 \n", check=mismatch(1))
+    return judge_result(Verdict.PE, tests=[test])
+
+
+RESULTS: dict[str, Any] = {
+    "OK": lambda: judge_result(),
+    "WA": lambda: wrong_on_every_test("average", 5),
+    "PE": presentation_error,
+    "CE": compile_error,
+    "RE": runtime_error,
+    "TL": lambda: limited(Verdict.TL, RunStatus.TIME_LIMIT),
+    "ML": lambda: limited(Verdict.ML, RunStatus.MEMORY_LIMIT),
+    "OL": lambda: limited(Verdict.OL, RunStatus.OUTPUT_LIMIT),
+    "RV": rule_violation,
+    "SAN": sanitizer_finding,
+    "IE": lambda: judge_result(Verdict.IE, error="the sandbox went away"),
+}
+
+
+@pytest.mark.parametrize("verdict", list(RESULTS))
+async def test_result_fragment_shows_every_verdict(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+    verdict: str,
+) -> None:
+    number = submission_id(
+        await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
+    )
+    await process(session_factory, app_database_url, ScriptedJudge(queue=[RESULTS[verdict]()]))
+    response = await client.get(f"/submissions/{number}/result?wait=1", headers=HTMX)
+    assert response.status_code == 200
+    fragment = parse(response.text)
+    assert fragment.find(data_verdict=verdict) or verdict == "IE"
+    assert W.VERDICTS[verdict].title in fragment.text
+    assert W.VERDICTS[verdict].explanation in fragment.text
+    full = await page(client, f"/submissions/{number}")
+    assert W.VERDICTS[verdict].title in full.text
+
+    text = fragment.text
+    match verdict:
+        case "OK":
+            assert "Эффективность" in text
+            assert "Эталон" in text
+            # 1000 instructions against the reference's 10 000.
+            assert "Инструкций выполнено в 10 раз меньше, чем у эталонного решения" in text
+        case "WA":
+            assert "<actual average #0>" in text  # visible test: its output is shown
+            assert "<actual average #2>" not in text  # hidden test: never
+            assert "Первое отличие" in text
+        case "CE":
+            assert "expected ';' before '}' token" in text
+            # The line the compiler complains about is marked in the code.
+            assert "Подсвечены строки, на которые указывает результат: строка 1" in full.text
+        case "RE":
+            assert "сигнал" in text.lower() or "SIGSEGV" in text
+        case "RV":
+            assert "Задача запрещает" in text
+        case "SAN":
+            assert W.SANITIZER_KINDS["index_out_of_bounds"].title in text
+            assert "строка 1, функция main" in text
+            assert "index 3 out of bounds" in text
+            assert "кодом 86" not in text
+        case "IE":
+            assert "the sandbox went away" in text
+
+
+async def test_result_fragment_while_queued_running_and_failed(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    number = submission_id(
+        await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
+    )
+    queued = parse((await client.get(f"/submissions/{number}/result", headers=HTMX)).text)
+    assert "В очереди на проверку" in queued.text
+    assert queued.find(data_pending="")
+
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            update(db.Submission).where(db.Submission.id == number).values(status="running")
+        )
+    running = parse((await client.get(f"/submissions/{number}/result", headers=HTMX)).text)
+    assert "Проверяется" in running.text
+    assert running.find(data_pending="")
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            update(db.Submission).where(db.Submission.id == number).values(status="queued")
+        )
+
+    await process(
+        session_factory, app_database_url, ScriptedJudge(queue=[RuntimeError("boom <b>")])
+    )
+    failed = await client.get(f"/submissions/{number}/result", headers=HTMX)
+    assert failed.status_code == 200
+    shown = parse(failed.text)
+    assert W.VERDICTS["IE"].title in shown.text
+    assert "boom <b>" in shown.text  # the error, as text
+    assert "hx-get" not in failed.text  # finished: no more polling
+
+
+async def test_run_results(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    app_database_url: str,
+) -> None:
+    number = submission_id(
+        await post_form(client, f"/tasks/{seeded[AVERAGE]}/run", {"source": SOURCE, "stdin": ""})
+    )
+    failed = compile_result("solution.c:1:1: error: <oops>", ok=False)
+    await process(
+        session_factory,
+        app_database_url,
+        ScriptedJudge(queue=[CustomRunResult(compile=failed)]),
+    )
+    found = await page(client, f"/submissions/{number}")
+    assert "<oops>" in found.text
+    assert "Программа не скомпилировалась" in found.text

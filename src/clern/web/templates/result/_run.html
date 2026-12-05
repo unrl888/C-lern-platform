@@ -1,0 +1,51 @@
+{# A run on the user's own input. Context: sub (with a PublicRunResult). #}
+{% import "_macros.html" as m %}
+{% set r = sub.result %}
+{% set compiled = r.compile is not none and r.compile.ok %}
+{% set clean = compiled and r.status is not none and r.status.value == 'exited' and r.exit_code == 0 and r.sanitizer is none %}
+<div class="result result--run{% if not clean %} result--run-failed{% endif %}">
+  <p class="result__meta">
+    Запуск на своём вводе · {{ m.moment(sub.finished_at or sub.created_at) }}
+    · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a>
+  </p>
+  {% if r.error %}
+  <div class="verdict-banner verdict-banner--ie">
+    {{ m.verdict_badge('IE') }}
+    <div class="verdict-banner__text">
+      <p class="verdict-banner__title">{{ W.VERDICTS.IE.title }}</p>
+      <p class="verdict-banner__explanation">Запуск не удался по вине платформы. Попробуйте ещё раз.</p>
+    </div>
+  </div>
+  <details class="result__section"><summary>Что случилось</summary><pre class="compiler">{{ "\n" }}{{ r.error }}</pre></details>
+  {% endif %}
+
+  {% if r.compile is not none and not r.compile.ok %}
+  <div class="verdict-banner verdict-banner--ce">
+    {{ m.verdict_badge('CE') }}
+    <div class="verdict-banner__text">
+      <p class="verdict-banner__title">Программа не скомпилировалась</p>
+      <p class="verdict-banner__explanation">{{ W.VERDICTS.CE.explanation }}</p>
+    </div>
+  </div>
+  {% if r.compile.output.strip() %}<pre class="compiler">{{ "\n" }}{{ r.compile.output.rstrip() }}</pre>{% endif %}
+  {% elif compiled %}
+  {% if r.compile.output.strip() %}
+  <details class="result__section compiler-details">
+    <summary>Предупреждения компилятора ({{ r.compile.output.count('warning:') }})</summary>
+    <pre class="compiler">{{ "\n" }}{{ r.compile.output.rstrip() }}</pre>
+  </details>
+  {% endif %}
+  <p class="run-status">
+    {{ W.run_status(r.status, r.exit_code, r.signal) }}
+    {% if r.cpu_time_ms is not none %}<span class="muted">Время: {{ P.duration(r.cpu_time_ms) }}, память: {{ P.memory(r.max_rss_kb) }}.</span>{% endif %}
+  </p>
+  {% if r.sanitizer %}
+  {% with finding=r.sanitizer, where=none, tests=0 %}{% include "result/_finding.html" %}{% endwith %}
+  {% endif %}
+  <div class="io-grid io-grid--two">
+    {{ m.plain_block(sub.input.get('stdin', ''), 'Ввод', false, '(пустой ввод)') }}
+    {{ m.plain_block(r.stdout, 'Вывод программы', r.stdout_truncated, '(программа ничего не вывела)') }}
+  </div>
+  {% if r.stderr %}{{ m.plain_block(r.stderr, 'Поток ошибок (stderr)', r.stderr_truncated) }}{% endif %}
+  {% endif %}
+</div>

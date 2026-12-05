@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ task.title }}{% endblock %}
+{% block head %}{% if editor %}
+<meta name="clern-style-nonce" content="{{ style_nonce() }}">
+{% endif %}{% endblock %}
+{% block header_width %}{% if split %}wrap wrap--wide{% else %}wrap{% endif %}{% endblock %}
+{% block main_class %}{{ self.header_width() }}{% endblock %}
+{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block content %}
+<article class="task{% if split %} task--split{% endif %}" data-task-id="{{ task.id }}">
+  <header class="task__head">
+    {% include "task/_nav.html" %}
+    <h1 class="task__title">{{ task.title }}</h1>
+    <p class="task__meta">
+      {{ m.type_badge(task.type) }}
+      {{ m.difficulty(task.difficulty) }}
+      {{ m.status_mark(task.progress.status) }}
+      {% if task.progress.attempts %}<span class="muted">{{ P.count(task.progress.attempts, 'попытка', 'попытки', 'попыток') }}</span>{% endif %}
+      {% if task.archived %}<span class="badge badge--muted">В архиве</span>{% endif %}
+    </p>
+  </header>
+
+  <section class="task__statement" aria-labelledby="statement-title">
+    <h2 id="statement-title" class="section-title">Условие</h2>
+    <div class="prose">{{ task.statement|markdown }}</div>
+    {% if task.predict %}{% include "task/_program.html" %}{% endif %}
+    {% if task.code %}{% include "task/_examples.html" %}{% endif %}
+  </section>
+
+  <section class="task__work" aria-labelledby="work-title">
+    <h2 id="work-title" class="section-title">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
+    <p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>
+    {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
+    {% if task.type in ('program', 'function', 'fix') %}{% include "task/_editor.html" %}
+    {% elif task.type == 'fill' %}{% include "task/_fill.html" %}
+    {% elif task.type == 'parsons' %}{% include "task/_parsons.html" %}
+    {% elif task.type in ('choice', 'multi') %}{% include "task/_choice.html" %}
+    {% elif task.type == 'match' %}{% include "task/_match.html" %}
+    {% elif task.type == 'predict' %}{% include "task/_predict.html" %}
+    {% elif task.type == 'short' %}{% include "task/_short.html" %}
+    {% endif %}
+    {% if not task.code %}<div id="result" class="result-slot" aria-live="polite"></div>{% endif %}
+  </section>
+
+  <div class="task__extras">
+    {% if task.explanation %}
+    <section class="panel panel--success" aria-labelledby="explanation-title">
+      <h2 id="explanation-title" class="panel__title">Разбор</h2>
+      <div class="prose">{{ task.explanation|markdown }}</div>
+    </section>
+    {% endif %}
+    {% if task.hints_total %}
+    {% with task_id=task.id, hints=task.hints, hints_total=task.hints_total, fresh=false %}{% include "_hints.html" %}{% endwith %}
+    {% endif %}
+    {% if task.solution_available %}
+    {% with task_id=task.id, solution=none, viewed_at=task.progress.solution_viewed_at %}{% include "_solution.html" %}{% endwith %}
+    {% endif %}
+    {% include "_attempts.html" %}
+  </div>
+
+  {% if place.next %}
+  <footer class="task__foot">
+    <a class="button button--quiet" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }} →</a>
+  </footer>
+  {% endif %}
+</article>
+{% endblock %}

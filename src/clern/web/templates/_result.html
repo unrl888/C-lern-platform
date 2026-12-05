@@ -1,0 +1,41 @@
+{# The result of one submission, run or answer. Context: sub (SubmissionView), task (the
+   task as it is now, or none), same_version, wait (seconds for the long poll).
+
+   While the submission is queued or running, this fragment asks for itself again
+   (hx-trigger="load"); the server answers as soon as the result is there. #}
+{% import "_macros.html" as m %}
+{% if not sub.finished %}
+<div class="result result--pending" hx-get="/submissions/{{ sub.id }}/result?wait={{ wait }}" hx-trigger="load delay:200ms, clern-retry" hx-swap="outerHTML" role="status" aria-busy="true" data-pending>
+  <span class="spinner" aria-hidden="true"></span>
+  <div class="result__pending-text">
+    <p class="result__state">
+      {% if sub.kind == 'run' %}{{ 'Запускается…' if sub.status == 'running' else 'Ждёт запуска…' }}
+      {% else %}{{ 'Проверяется…' if sub.status == 'running' else 'В очереди на проверку…' }}{% endif %}
+    </p>
+    <p class="muted small">Результат появится здесь сам. Его постоянный адрес — <a href="/submissions/{{ sub.id }}">{% if sub.kind == 'run' %}запуск{% else %}попытка №{{ sub.attempt }}{% endif %}</a>.</p>
+  </div>
+</div>
+{% elif sub.status == 'error' %}
+<div class="result result--ie">
+  <div class="verdict-banner verdict-banner--ie">
+    {{ m.verdict_badge('IE') }}
+    <div class="verdict-banner__text">
+      <p class="verdict-banner__title">{{ W.VERDICTS.IE.title }}</p>
+      <p class="verdict-banner__explanation">{{ W.VERDICTS.IE.explanation }}</p>
+    </div>
+  </div>
+  {% if sub.error %}
+  <details class="result__section"><summary>Что случилось</summary><pre class="compiler">{{ "\n" }}{{ sub.error }}</pre></details>
+  {% endif %}
+</div>
+{% elif sub.result is none %}
+<div class="result">
+  {{ m.message('Результат этой попытки сохранён в формате, который больше не читается.', 'info') }}
+</div>
+{% elif sub.kind == 'submit' %}
+{% include "result/_judge.html" %}
+{% elif sub.kind == 'run' %}
+{% include "result/_run.html" %}
+{% else %}
+{% include "result/_answer.html" %}
+{% endif %}

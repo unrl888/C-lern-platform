@@ -1,0 +1,10 @@
+{# short: one line of text. #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/answer" hx-post="/tasks/{{ task.id }}/answer" hx-target="#result" data-busy-group>
+  <div class="field">
+    <label class="field__label" for="answer-text">Ваш ответ</label>
+    <input id="answer-text" class="text-input mono" type="text" name="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action>Ответить</button>
+  </div>
+</form>

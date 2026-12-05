@@ -1,0 +1,22 @@
+{# The latest attempts at a task; refreshed by htmx when a result arrives. Context: task,
+   attempts (newest first). #}
+{% import "_macros.html" as m %}
+<section id="attempts" class="panel" aria-labelledby="attempts-title" hx-get="/tasks/{{ task.id }}/attempts" hx-trigger="clern-attempts-changed from:body" hx-swap="outerHTML">
+  <h2 id="attempts-title" class="panel__title">Ваши попытки</h2>
+  {% if attempts %}
+  <ol class="attempt-list">
+    {% for item in attempts %}
+    <li class="attempt">
+      <a class="attempt__link" href="/submissions/{{ item.id }}">
+        <span class="attempt__number">№{{ item.attempt }}</span>
+        {% if item.verdict %}{{ m.verdict_badge(item.verdict, small=true) }}<span class="attempt__verdict">{{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}</span>{% else %}<span class="attempt__verdict muted">{{ W.SUBMISSION_STATUSES.get(item.status, item.status) }}</span>{% endif %}
+      </a>
+      <span class="attempt__time muted">{{ m.moment(item.created_at) }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  <p><a href="/tasks/{{ task.id }}/history">Вся история{% if task.code %}, включая запуски{% endif %}</a></p>
+  {% else %}
+  <p class="muted">Попыток пока не было.</p>
+  {% endif %}
+</section>

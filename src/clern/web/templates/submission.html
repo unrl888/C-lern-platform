@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% if sub.kind == 'run' %}{% set heading = 'Запуск на своём вводе' %}
+{% elif sub.kind == 'answer' %}{% set heading = 'Ответ №' ~ sub.attempt %}
+{% else %}{% set heading = 'Попытка №' ~ sub.attempt %}{% endif %}
+{% block title %}{{ heading }}{% if task %} — {{ task.title }}{% endif %}{% endblock %}
+{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block content %}
+<header class="page-head">
+  {% if task %}<p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p>{% endif %}
+  <h1>{{ heading }}</h1>
+  <p class="muted">
+    Отправлено {{ m.moment(sub.created_at) }}
+    · {{ W.SUBMISSION_STATUSES.get(sub.status, sub.status) }}
+    {% if task and sub.version is not none and sub.version != task.version %} · проверено по версии {{ sub.version }} задачи, сейчас действует версия {{ task.version }}{% endif %}
+  </p>
+</header>
+
+<section class="submission__result" aria-labelledby="result-title">
+  <h2 id="result-title" class="section-title">Результат</h2>
+  <div id="result" class="result-slot" aria-live="polite">{% include "_result.html" %}</div>
+</section>
+
+{% if sub.source is not none %}
+<section class="submission__code" aria-labelledby="code-title">
+  <h2 id="code-title" class="section-title">{% if sub.kind == 'run' %}Запущенный код{% else %}Отправленный код{% endif %}</h2>
+  {% set marks = problem_lines(sub) %}
+  {% if marks %}<p class="muted small">Подсвечены строки, на которые указывает результат: {{ P.lines_text(marks) }}.</p>{% endif %}
+  {{ m.code_listing(marked_code(sub.source, marks), 'Код') }}
+</section>
+{% endif %}
+
+{% if sub.kind == 'answer' %}
+{% set given = sub.input %}
+<section class="submission__answer" aria-labelledby="answer-title">
+  <h2 id="answer-title" class="section-title">Ваш ответ</h2>
+  {% if given.get('type') == 'choice' %}
+    <p>{% if same_version and task.options %}{{ task.options[given.option].text|markdown_inline }}{% else %}Вариант {{ given.option + 1 }}{% endif %}</p>
+  {% elif given.get('type') == 'multi' %}
+    {% if given.options %}
+    <ul>{% for option in given.options %}<li>{% if same_version and task.options %}{{ task.options[option].text|markdown_inline }}{% else %}Вариант {{ option + 1 }}{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Ничего не отмечено.</p>{% endif %}
+  {% elif given.get('type') == 'match' %}
+    <ul>
+    {% for right in given.right %}
+      <li>
+        {% if same_version and task.match %}{{ task.match.left[loop.index0].text|markdown_inline }}{% else %}Элемент {{ loop.index }}{% endif %} —
+        {% if right is none %}<span class="muted">не выбрано</span>
+        {% elif same_version and task.match %}{% for item in task.match.right if item.id == right %}{{ item.text|markdown_inline }}{% endfor %}
+        {% else %}вариант {{ right + 1 }}{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  {% elif given.get('type') == 'short' %}
+    <p><code>{{ given.text }}</code></p>
+  {% elif given.get('type') == 'predict' %}
+    {% if given.get('choice') is not none %}
+      {% if same_version and task.predict and task.predict.choices %}{% for choice in task.predict.choices if choice.id == given.choice %}{{ m.plain_block(choice.text, 'Выбранный вариант', false, '(ничего не выведет)') }}{% endfor %}
+      {% else %}<p>Вариант {{ given.choice + 1 }}</p>{% endif %}
+    {% else %}
+      {{ m.plain_block(given.get('output') or '', 'Ваш вариант вывода', false, '(пустой ответ)') }}
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<p class="page-links">
+  <a href="/tasks/{{ sub.task_id }}">К задаче</a>
+  · <a href="/tasks/{{ sub.task_id }}/history">Все попытки</a>
+</p>
+{% endblock %}

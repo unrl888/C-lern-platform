@@ -1,0 +1,513 @@
+"""The HTML interface: pages, and the fragments htmx swaps into them.
+
+Every route calls `clern.services` directly with the request's session, like the JSON API,
+and builds its page from the services' views only. Form posts work without JavaScript
+(the answer is a redirect to the new submission's page); with htmx (`HX-Request: true`)
+the same post returns the fragment to swap in.
+
+Refusals from the services and from the form reader become a message: a fragment for htmx
+(swapped in like a success, see `HTMX_CONFIG`), a page otherwise, with the status code the
+JSON API would use.
+"""
+
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from typing import Annotated, Any, Final
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import RedirectResponse
+from fastapi.routing import APIRoute
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from clern import services
+from clern.config import Settings
+from clern.db.session import SessionDep
+from clern.judge.questions import (
+    Answer,
+    ChoiceAnswer,
+    MatchAnswer,
+    MultiAnswer,
+    PredictAnswer,
+    ShortAnswer,
+)
+from clern.services import (
+    CodeInput,
+    CompletionWatcher,
+    CourseOutline,
+    InvalidInput,
+    LessonOutline,
+    NotFound,
+    RunInput,
+    ServiceError,
+    SubmissionSummary,
+    SubmissionView,
+    TaskSummary,
+    TaskView,
+)
+from clern.services.errors import Conflict, InputTooLarge, QueueFull
+from clern.web.ui import wording
+from clern.web.ui.forms import Form, FormError, read_form
+from clern.web.ui.present import size
+from clern.web.ui.render import render
+
+INT4_MAX: Final = 2**31 - 1
+INT8_MAX: Final = 2**63 - 1
+RECENT_ATTEMPTS: Final = 5
+HISTORY_PAGE: Final = 30
+POLL_WAIT_S: Final = 25
+"""How long one request of the result fragment waits for a submission to finish."""
+ATTEMPTS_EVENT: Final = "clern-attempts-changed"
+"""Sent in `HX-Trigger` when the task's list of attempts changed."""
+CODE_FORMS: Final = frozenset({"program", "function", "fix"})
+QUESTION_TYPES: Final = frozenset({"predict", "choice", "multi", "match", "short"})
+
+STATUS: Final[dict[type[ServiceError], int]] = {
+    NotFound: 404,
+    QueueFull: 409,
+    Conflict: 409,
+    InputTooLarge: 413,
+    InvalidInput: 422,
+}
+TITLES: Final = {
+    400: "Не получилось",
+    404: "Не найдено",
+    409: "Сейчас нельзя",
+    413: "Слишком большой запрос",
+    415: "Не получилось",
+    422: "Не получилось",
+}
+
+
+def is_htmx(request: Request) -> bool:
+    return request.headers.get("hx-request") == "true"
+
+
+def message_response(request: Request, status: int, message: str) -> Response:
+    if is_htmx(request):
+        return render(request, "_message.html", {"message": message}, status_code=status)
+    title = TITLES.get(status, "Не получилось")
+    return render(
+        request,
+        "error.html",
+        {"status": status, "title": title, "message": message},
+        status_code=status,
+    )
+
+
+def service_error_response(request: Request, error: ServiceError) -> Response:
+    status = next((code for kind, code in STATUS.items() if isinstance(error, kind)), 400)
+    return message_response(request, status, wording.refusal(error))
+
+
+def form_error_response(request: Request, error: FormError) -> Response:
+    text = wording.FORM_ERRORS.get(error.code, wording.FORM_ERRORS["malformed"])
+    limit = error.params.get("limit")
+    if isinstance(limit, int):
+        text = text.format(limit=size(limit))
+    return message_response(request, error.status, text)
+
+
+class PageRoute(APIRoute):
+    """A route that answers refusals with a message instead of a 500."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except ServiceError as error:
+                return service_error_response(request, error)
+            except FormError as error:
+                return form_error_response(request, error)
+
+        return route
+
+
+async def http_error_page(request: Request, exc: Exception) -> Response:
+    """Unknown paths and wrong methods: an HTML page, except under `/api`, which keeps
+    FastAPI's JSON answer."""
+    assert isinstance(exc, StarletteHTTPException)
+    path = request.url.path
+    if path == "/api" or path.startswith("/api/") or exc.status_code not in wording.HTTP_ERRORS:
+        return await http_exception_handler(request, exc)
+    words = wording.HTTP_ERRORS[exc.status_code]
+    response = render(
+        request,
+        "error.html",
+        {"status": exc.status_code, "title": words.title, "message": words.explanation},
+        status_code=exc.status_code,
+    )
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
+
+
+router = APIRouter(route_class=PageRoute, include_in_schema=False)
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def _watcher(request: Request) -> CompletionWatcher:
+    watcher: CompletionWatcher = request.app.state.watcher
+    return watcher
+
+
+SettingsDep = Annotated[Settings, Depends(_settings)]
+WatcherDep = Annotated[CompletionWatcher, Depends(_watcher)]
+
+
+def _check_id(value: int, what: str, limit: int = INT4_MAX) -> int:
+    """Ids out of the column's range cannot exist: not found, as for any unknown id."""
+    if not 1 <= value <= limit:
+        raise NotFound(what, value)
+    return value
+
+
+def _int_param(value: str | None, limit: int) -> int | None:
+    if value is None or not value.isdigit():
+        return None
+    number = int(value)
+    return number if 1 <= number <= limit else None
+
+
+def attempt_kind(task_type: str) -> str:
+    return "answer" if task_type in QUESTION_TYPES else "submit"
+
+
+# --------------------------------------------------------------------------------------
+# Where a task sits in its course
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Place:
+    course: CourseOutline
+    lesson: LessonOutline | None
+    lesson_number: int | None
+    position: int | None
+    """1-based position of the task in its lesson; None for an archived task."""
+    previous: TaskSummary | None
+    next: TaskSummary | None
+
+
+def locate(course: CourseOutline, lesson_id: int, task_id: int) -> Place:
+    flat = [
+        (number, lesson, task)
+        for number, lesson in enumerate(course.lessons, 1)
+        for task in lesson.tasks
+    ]
+    for index, (number, lesson, task) in enumerate(flat):
+        if task.id == task_id:
+            return Place(
+                course=course,
+                lesson=lesson,
+                lesson_number=number,
+                position=lesson.tasks.index(task) + 1,
+                previous=flat[index - 1][2] if index > 0 else None,
+                next=flat[index + 1][2] if index + 1 < len(flat) else None,
+            )
+    for number, lesson in enumerate(course.lessons, 1):
+        if lesson.id == lesson_id:
+            return Place(course, lesson, number, None, None, None)
+    return Place(course, None, None, None, None, None)
+
+
+async def _place(session: AsyncSession, task: TaskView) -> Place:
+    outline = await services.course_outline(session, task.course_id)
+    return locate(outline, task.lesson_id, task.id)
+
+
+# --------------------------------------------------------------------------------------
+# From forms to service inputs
+# --------------------------------------------------------------------------------------
+
+
+def code_input(task: TaskView, form: Form, *, run: bool = False) -> CodeInput:
+    fields: dict[str, Any] = {}
+    if run:
+        fields["stdin"] = form.get("stdin") or ""
+    if task.fill is not None:
+        fields["fillings"] = [form.get(f"blank-{number}") or "" for number in task.fill.blanks]
+    elif task.parsons is not None:
+        try:
+            fields["order"] = [int(value) for value in form.getlist("order")]
+        except ValueError:
+            raise FormError("malformed", 400) from None
+    else:
+        fields["source"] = form.get("source") or ""
+    try:
+        return RunInput(**fields) if run else CodeInput(**fields)
+    except ValidationError:
+        raise FormError("malformed", 422) from None
+
+
+def _number(value: str | None, missing: str) -> int:
+    if value is None or value == "":
+        raise FormError(missing, 422)
+    if not value.isdigit():
+        raise FormError("malformed", 400)
+    return int(value)
+
+
+def answer_input(task: TaskView, form: Form) -> Answer:
+    try:
+        match task.type:
+            case "choice":
+                return ChoiceAnswer(option=_number(form.get("option"), "choose_option"))
+            case "multi":
+                options = [_number(value, "choose_some") for value in form.getlist("option")]
+                if not options:
+                    raise FormError("choose_some", 422)
+                return MultiAnswer(options=options)
+            case "match":
+                left = task.match.left if task.match is not None else []
+                return MatchAnswer(
+                    right=[_number(form.get(f"right-{item.id}"), "match_all") for item in left]
+                )
+            case "short":
+                text = form.get("text") or ""
+                if not text.strip():
+                    raise FormError("empty_answer", 422)
+                return ShortAnswer(text=text)
+            case "predict":
+                if task.predict is not None and task.predict.choices is not None:
+                    return PredictAnswer(choice=_number(form.get("choice"), "choose_option"))
+                return PredictAnswer(output=form.get("output") or "")
+    except ValidationError:
+        raise FormError("answer_too_long", 422) from None
+    raise InvalidInput("not_a_question", type=task.type)
+
+
+# --------------------------------------------------------------------------------------
+# Shared contexts
+# --------------------------------------------------------------------------------------
+
+
+async def result_context(session: AsyncSession, submission: SubmissionView) -> dict[str, Any]:
+    """What the result fragment needs besides the submission: the task as it is now (no
+    event recorded), for option texts and, once solved, the explanation."""
+    task: TaskView | None
+    try:
+        task = await services.task_view(session, submission.task_id)
+    except ServiceError:
+        task = None
+    return {
+        "sub": submission,
+        "task": task,
+        "same_version": task is not None and task.version == submission.version,
+        "wait": POLL_WAIT_S,
+    }
+
+
+async def _submitted(
+    request: Request, session: AsyncSession, submission: SubmissionView, status: int
+) -> Response:
+    if not is_htmx(request):
+        return RedirectResponse(f"/submissions/{submission.id}", status_code=303)
+    headers = {"HX-Trigger": ATTEMPTS_EVENT} if submission.kind != "run" else {}
+    context = await result_context(session, submission)
+    return render(request, "_result.html", context, status_code=status, headers=headers)
+
+
+# --------------------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------------------
+
+
+@router.get("/")
+async def home(request: Request, session: SessionDep) -> Response:
+    courses = await services.list_courses(session)
+    if len(courses) == 1:
+        return RedirectResponse(f"/courses/{courses[0].id}", status_code=303)
+    return render(request, "courses.html", {"courses": courses})
+
+
+@router.get("/courses/{course_id:int}")
+async def course_page(request: Request, session: SessionDep, course_id: int) -> Response:
+    outline = await services.course_outline(session, _check_id(course_id, "course"))
+    return render(request, "course.html", {"course": outline})
+
+
+@router.get("/tasks/{task_id:int}")
+async def task_page(request: Request, session: SessionDep, task_id: int) -> Response:
+    task = await services.open_task(session, _check_id(task_id, "task"))
+    place = await _place(session, task)
+    attempts = await services.task_history(
+        session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
+    )
+    return render(
+        request,
+        "task.html",
+        {
+            "task": task,
+            "place": place,
+            "attempts": attempts,
+            "editor": task.type in CODE_FORMS,
+            "split": task.code is not None,
+        },
+    )
+
+
+@router.get("/tasks/{task_id:int}/history")
+async def history_page(
+    request: Request,
+    session: SessionDep,
+    task_id: int,
+    kind: str | None = None,
+    before: str | None = None,
+) -> Response:
+    task = await services.task_view(session, _check_id(task_id, "task"))
+    chosen = kind if kind in wording.SUBMISSION_KINDS else None
+    items: list[SubmissionSummary] = await services.task_history(
+        session, task.id, kind=chosen, limit=HISTORY_PAGE + 1, before=_int_param(before, INT8_MAX)
+    )
+    return render(
+        request,
+        "history.html",
+        {
+            "task": task,
+            "place": await _place(session, task),
+            "items": items[:HISTORY_PAGE],
+            "more": len(items) > HISTORY_PAGE,
+            "kind": chosen,
+            "kinds": ["answer"] if task.code is None else ["submit", "run"],
+        },
+    )
+
+
+@router.get("/tasks/{task_id:int}/solution")
+async def solution_page(request: Request, session: SessionDep, task_id: int) -> Response:
+    task = await services.task_view(session, _check_id(task_id, "task"))
+    solution = None
+    if task.progress.solution_viewed_at is not None:
+        solution = await services.reveal_solution(session, task.id)
+    elif not task.solution_available:
+        raise InvalidInput("no_solution", type=task.type)
+    return render(
+        request,
+        "solution.html",
+        {"task": task, "place": await _place(session, task), "solution": solution},
+    )
+
+
+@router.get("/submissions/{submission_id:int}")
+async def submission_page(request: Request, session: SessionDep, submission_id: int) -> Response:
+    submission = await services.get_submission(
+        session, _check_id(submission_id, "submission", INT8_MAX)
+    )
+    context = await result_context(session, submission)
+    task: TaskView | None = context["task"]
+    context["place"] = await _place(session, task) if task is not None else None
+    return render(request, "submission.html", context)
+
+
+# --------------------------------------------------------------------------------------
+# Fragments
+# --------------------------------------------------------------------------------------
+
+
+@router.get("/submissions/{submission_id:int}/result")
+async def submission_result(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    watcher: WatcherDep,
+    submission_id: int,
+    wait: str | None = None,
+) -> Response:
+    """The result fragment. With `wait` (seconds, capped by `api_max_wait_s`) it comes as
+    soon as the submission is finished, or after `wait` still pending: htmx then asks
+    again (a long poll)."""
+    _check_id(submission_id, "submission", INT8_MAX)
+    timeout = min(float(_int_param(wait, 300) or 0), settings.api_max_wait_s)
+    if timeout > 0:
+        submission = await services.wait_for_submission(session, watcher, submission_id, timeout)
+    else:
+        submission = await services.get_submission(session, submission_id)
+    headers = (
+        {"HX-Trigger": ATTEMPTS_EVENT} if submission.finished and submission.kind != "run" else {}
+    )
+    context = await result_context(session, submission)
+    return render(request, "_result.html", context, headers=headers)
+
+
+@router.get("/tasks/{task_id:int}/attempts")
+async def attempts_fragment(request: Request, session: SessionDep, task_id: int) -> Response:
+    task = await services.task_view(session, _check_id(task_id, "task"))
+    attempts = await services.task_history(
+        session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
+    )
+    return render(request, "_attempts.html", {"task": task, "attempts": attempts})
+
+
+# --------------------------------------------------------------------------------------
+# Actions
+# --------------------------------------------------------------------------------------
+
+
+@router.post("/tasks/{task_id:int}/submit")
+async def submit(
+    request: Request, session: SessionDep, settings: SettingsDep, task_id: int
+) -> Response:
+    _check_id(task_id, "task")
+    form = await read_form(request)
+    task = await services.task_view(session, task_id)
+    submission = await services.submit(
+        session, task_id, code_input(task, form), queue_limit=settings.queue_limit
+    )
+    return await _submitted(request, session, submission, 202)
+
+
+@router.post("/tasks/{task_id:int}/run")
+async def run(
+    request: Request, session: SessionDep, settings: SettingsDep, task_id: int
+) -> Response:
+    _check_id(task_id, "task")
+    form = await read_form(request)
+    task = await services.task_view(session, task_id)
+    code = code_input(task, form, run=True)
+    assert isinstance(code, RunInput)
+    submission = await services.run_custom(session, task_id, code, queue_limit=settings.queue_limit)
+    return await _submitted(request, session, submission, 202)
+
+
+@router.post("/tasks/{task_id:int}/answer")
+async def answer(request: Request, session: SessionDep, task_id: int) -> Response:
+    _check_id(task_id, "task")
+    form = await read_form(request)
+    task = await services.task_view(session, task_id)
+    submission = await services.answer(session, task_id, answer_input(task, form))
+    return await _submitted(request, session, submission, 200)
+
+
+@router.post("/tasks/{task_id:int}/hints")
+async def reveal_hint(request: Request, session: SessionDep, task_id: int) -> Response:
+    # The form has no fields: the body is never read.
+    hints = await services.reveal_hint(session, _check_id(task_id, "task"))
+    if not is_htmx(request):
+        return RedirectResponse(f"/tasks/{task_id}#hints", status_code=303)
+    return render(
+        request,
+        "_hints.html",
+        {"task_id": task_id, "hints": hints.revealed, "hints_total": hints.total, "fresh": True},
+    )
+
+
+@router.post("/tasks/{task_id:int}/solution")
+async def reveal_solution(request: Request, session: SessionDep, task_id: int) -> Response:
+    # The form has no fields: the body is never read.
+    solution = await services.reveal_solution(session, _check_id(task_id, "task"))
+    if not is_htmx(request):
+        return RedirectResponse(f"/tasks/{task_id}/solution", status_code=303)
+    return render(
+        request,
+        "_solution.html",
+        {"task_id": task_id, "solution": solution, "viewed_at": solution.first_viewed_at},
+    )

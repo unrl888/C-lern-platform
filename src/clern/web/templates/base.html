@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}clern{% endblock %} · clern</title>
+<meta name="htmx-config" content='{{ htmx_config|tojson }}'>
+<meta name="clern-modules" content='{{ {"codemirror": static("vendor/codemirror/codemirror.min.js"), "editor": static("js/editor.js"), "fill": static("js/fill.js"), "parsons": static("js/parsons.js")}|tojson }}'>
+{% block head %}{% endblock %}
+<link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ static('css/app.css') }}">
+<script src="{{ static('vendor/htmx/htmx.min.js') }}" defer></script>
+<script type="module" src="{{ static('js/app.js') }}"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+<header class="site-header">
+  <div class="site-header__inner {% block header_width %}wrap{% endblock %}">
+    <a class="brand" href="/" aria-label="clern — на главную"><span class="brand__mark" aria-hidden="true">C</span>clern</a>
+    {% block crumbs %}{% endblock %}
+  </div>
+</header>
+<main id="main" class="{% block main_class %}wrap{% endblock %}" tabindex="-1">
+{% block content %}{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="{{ self.header_width() }}">clern · практика по языку C</div>
+</footer>
+</body>
+</html>

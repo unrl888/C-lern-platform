@@ -1,0 +1,49 @@
+{# Small pieces shared by the pages. Everything here is escaped text, except the output of
+   the Markdown filters and of code_lines (clern.web.ui.markup). #}
+
+{% macro moment(value) -%}
+<time datetime="{{ P.iso(value) }}" data-local>{{ P.timestamp(value) }}</time>
+{%- endmacro %}
+
+{% macro verdict_badge(code, small=false) -%}
+<span class="verdict verdict--{{ (code or 'none')|lower }}{% if small %} verdict--small{% endif %}" title="{{ W.verdict(code).title }}">{{ code or '…' }}</span>
+{%- endmacro %}
+
+{% macro status_mark(status) -%}
+<span class="status status--{{ status }}"><span class="status__icon" aria-hidden="true"></span>{{ W.TASK_STATUSES[status] }}</span>
+{%- endmacro %}
+
+{% macro difficulty(level) -%}
+<span class="difficulty" title="{{ W.difficulty(level) }}"><span class="sr-only">{{ W.difficulty(level) }}</span><span aria-hidden="true">{% for i in range(1, 6) %}<span class="difficulty__dot{% if i <= level %} difficulty__dot--on{% endif %}"></span>{% endfor %}</span></span>
+{%- endmacro %}
+
+{% macro type_badge(type) -%}
+<span class="type-badge type-badge--{{ type }}">{{ W.TASK_TYPES.get(type, type) }}</span>
+{%- endmacro %}
+
+{# A block of program text (input, output, stderr), line by line; `lines` are OutputLine. #}
+{% macro output_block(lines, label, truncated=false, empty='(пусто)') -%}
+<figure class="io">
+  <figcaption class="io__label">{{ label }}</figcaption>
+  {% if lines %}
+  <pre class="io__text numbered"><code>{% for line in lines %}<span class="line{% if line.marked %} line--marked{% endif %}">{{ line.text }}</span>
+{% endfor %}</code></pre>
+  {% else %}
+  <p class="io__empty">{{ empty }}</p>
+  {% endif %}
+  {% if truncated %}<p class="io__note">Показано не всё: текст обрезан.</p>{% endif %}
+</figure>
+{%- endmacro %}
+
+{% macro plain_block(text, label, truncated=false, empty='(пусто)') -%}
+{{ output_block(P.output_lines(text or ''), label, truncated, empty) }}
+{%- endmacro %}
+
+{# Highlighted C with line numbers; `lines` are CodeLine or Markup. #}
+{% macro code_listing(lines, label=none, extra_class='') -%}
+<pre class="code numbered {{ extra_class }}"{% if label %} aria-label="{{ label }}"{% endif %}><code>{% for line in lines %}{% if line.html is defined %}<span class="line{% if line.marked %} line--marked{% endif %}">{{ line.html }}</span>{% else %}<span class="line">{{ line }}</span>{% endif %}{{ "\n" }}{% endfor %}</code></pre>
+{%- endmacro %}
+
+{% macro message(text, kind='error') -%}
+<p class="message message--{{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ text }}</p>
+{%- endmacro %}

@@ -1,0 +1,543 @@
+"""Everything the interface says, in Russian: verdicts, task types, rules, sanitizer
+findings, refusals. The services return facts and codes; this module turns them into words.
+
+Plain strings only: templates escape them like any other text.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from clern.judge.checkers import CheckerSpec, MismatchUnit
+from clern.judge.result import SanitizerKind
+from clern.judge.rules import (
+    GROUPS,
+    ItemKind,
+    RuleKind,
+    Rules,
+    UnknownRuleItemError,
+    Violation,
+)
+from clern.judge.rules import parse_rule_item as _parse_rule_item
+from clern.sandbox.models import RunStatus
+from clern.services.errors import (
+    Conflict,
+    InputTooLarge,
+    InvalidInput,
+    NotFound,
+    QueueFull,
+    ServiceError,
+)
+from clern.web.ui.present import count, lines_text, size
+
+# --------------------------------------------------------------------------------------
+# Tasks
+# --------------------------------------------------------------------------------------
+
+TASK_TYPES: Final = {
+    "program": "Программа",
+    "function": "Функция",
+    "fix": "Исправить ошибку",
+    "fill": "Заполнить пропуски",
+    "parsons": "Собрать из строк",
+    "predict": "Что выведет программа",
+    "choice": "Один ответ",
+    "multi": "Несколько ответов",
+    "match": "Сопоставление",
+    "short": "Короткий ответ",
+}
+
+TASK_INSTRUCTIONS: Final = {
+    "program": "Напишите программу целиком: она читает ввод и печатает ответ.",
+    "function": "Напишите только функцию: main уже есть, она вызовет вашу функцию на тестах.",
+    "fix": "В программе есть ошибка. Найдите и исправьте её.",
+    "fill": "Впишите недостающие фрагменты кода в пропуски.",
+    "parsons": "Соберите программу из строк в правильном порядке. Лишние строки не берите.",
+    "predict": "Прочитайте программу и ответьте, что она выведет.",
+    "choice": "Выберите один правильный вариант.",
+    "multi": "Отметьте все правильные варианты — их может быть несколько.",
+    "match": "Подберите к каждому элементу слева подходящее описание.",
+    "short": "Введите короткий ответ.",
+}
+
+TASK_STATUSES: Final = {
+    "untouched": "Не начата",
+    "attempted": "Есть попытки",
+    "solved": "Решена",
+}
+
+SUBMISSION_KINDS: Final = {
+    "submit": "Проверка",
+    "run": "Запуск",
+    "answer": "Ответ",
+}
+
+SUBMISSION_STATUSES: Final = {
+    "queued": "В очереди",
+    "running": "Проверяется",
+    "done": "Готово",
+    "error": "Сбой",
+}
+
+
+def difficulty(level: int) -> str:
+    return f"Сложность {level} из 5"
+
+
+def checker(spec: CheckerSpec) -> str:
+    match spec.type:
+        case "exact":
+            return "Вывод должен совпасть с ожидаемым в точности, вплоть до пробелов."
+        case "lines":
+            return (
+                "Вывод сравнивается построчно; пробелы в конце строк и пустые строки"
+                " в конце не важны."
+            )
+        case "tokens":
+            return (
+                "Сравниваются слова и числа по порядку; сколько между ними пробелов"
+                " и переводов строк, не важно."
+            )
+        case "float":
+            eps = f"{spec.eps:g}".replace(".", ",")
+            return f"Сравниваются слова и числа по порядку; дробные числа — с точностью до {eps}."
+
+
+# --------------------------------------------------------------------------------------
+# Verdicts
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Words:
+    title: str
+    explanation: str
+
+
+VERDICTS: Final = {
+    "OK": Words("Решение принято", "Все тесты пройдены, правила задачи соблюдены."),
+    "WA": Words(
+        "Неверный ответ", "Программа отработала без сбоев, но напечатала не то, что ожидалось."
+    ),
+    "PE": Words(
+        "Ошибка формата вывода",
+        "Числа и слова верные, но пробелы или переводы строк расставлены не так.",
+    ),
+    "CE": Words(
+        "Ошибка компиляции",
+        "Компилятор не смог собрать программу — его сообщения ниже подскажут, где ошибка.",
+    ),
+    "RE": Words(
+        "Ошибка во время выполнения",
+        "Программа аварийно завершилась или main вернула не 0.",
+    ),
+    "TL": Words(
+        "Превышено время",
+        "Программа работала дольше, чем разрешено: возможно, цикл никогда не заканчивается"
+        " или алгоритм слишком медленный.",
+    ),
+    "ML": Words(
+        "Превышена память",
+        "Программа заняла больше памяти, чем разрешено.",
+    ),
+    "OL": Words(
+        "Слишком большой вывод",
+        "Программа напечатала слишком много — часто это вывод внутри бесконечного цикла.",
+    ),
+    "RV": Words(
+        "Нарушены правила задачи",
+        "Код использует то, что задача запрещает, или не использует то, что она требует.",
+    ),
+    "SAN": Words(
+        "Ошибка памяти или неопределённое поведение",
+        "Проверка поймала опасную операцию — например, выход за границу массива или"
+        " переполнение. Даже если вывод верный, такой код может сломаться в любой момент.",
+    ),
+    "IE": Words(
+        "Сбой платформы",
+        "Проверка не удалась по вине платформы, а не вашего кода. Отправьте решение ещё раз.",
+    ),
+}
+
+ANSWER_VERDICTS: Final = {
+    "OK": Words("Верно", "Это правильный ответ."),
+    "WA": Words("Неверно", "Попробуйте ещё раз — подсказки могут помочь."),
+    "PE": Words(
+        "Почти верно",
+        "Значения правильные, но пробелы или переводы строк отличаются от настоящего вывода.",
+    ),
+}
+
+TEST_VERDICTS: Final = {
+    "OK": "пройден",
+    "WA": "неверный ответ",
+    "PE": "ошибка формата",
+    "CE": "не собрано",
+    "RE": "ошибка выполнения",
+    "TL": "превышено время",
+    "ML": "превышена память",
+    "OL": "слишком большой вывод",
+    "RV": "нарушены правила",
+    "SAN": "ошибка памяти / UB",
+    "IE": "сбой платформы",
+}
+
+
+def verdict(code: str | None, *, answer: bool = False) -> Words:
+    table = ANSWER_VERDICTS if answer else VERDICTS
+    if code is None:
+        return Words("Нет вердикта", "")
+    return table.get(code) or VERDICTS.get(code) or Words(code, "")
+
+
+PHASES: Final = {
+    "debug": "отладочная сборка (с санитайзерами)",
+    "release": "замерная сборка (-O2)",
+}
+
+
+# --------------------------------------------------------------------------------------
+# Runs
+# --------------------------------------------------------------------------------------
+
+SIGNALS: Final = {
+    4: "SIGILL — недопустимая инструкция",
+    6: "SIGABRT — аварийное завершение (abort или assert)",
+    7: "SIGBUS — ошибка обращения к памяти",
+    8: "SIGFPE — арифметическая ошибка, например деление на ноль",
+    9: "SIGKILL — процесс принудительно остановлен",
+    11: "SIGSEGV — обращение к недоступной памяти",
+    13: "SIGPIPE — запись в закрытый канал",
+    15: "SIGTERM — процесс остановлен",
+}
+
+
+def signal(number: int | None) -> str:
+    if number is None:
+        return "неизвестный сигнал"
+    return SIGNALS.get(number, f"сигнал {number}")
+
+
+def run_status(status: RunStatus | None, exit_code: int | None, signal_number: int | None) -> str:
+    """How a run ended, in one sentence."""
+    match status:
+        case RunStatus.EXITED:
+            if exit_code == 0:
+                return "Программа завершилась нормально (код возврата 0)."
+            return (
+                f"Программа завершилась с кодом {exit_code}. Проверка считает ошибкой"
+                " любой код, кроме 0: main должна возвращать 0."
+            )
+        case RunStatus.SIGNALED:
+            return f"Программа аварийно остановлена: {signal(signal_number)}."
+        case RunStatus.TIME_LIMIT:
+            return "Программа остановлена: превышено время."
+        case RunStatus.MEMORY_LIMIT:
+            return "Программа остановлена: превышена память."
+        case RunStatus.OUTPUT_LIMIT:
+            return "Программа остановлена: она напечатала слишком много."
+        case None:
+            return "Программа не запускалась."
+
+
+# --------------------------------------------------------------------------------------
+# Sanitizers
+# --------------------------------------------------------------------------------------
+
+SANITIZER_KINDS: Final = {
+    SanitizerKind.HEAP_BUFFER_OVERFLOW: Words(
+        "Выход за границу динамической памяти",
+        "Код читает или пишет за пределами блока, выделенного malloc/calloc.",
+    ),
+    SanitizerKind.STACK_BUFFER_OVERFLOW: Words(
+        "Выход за границу локального массива",
+        "Индекс вышел за пределы массива, объявленного внутри функции.",
+    ),
+    SanitizerKind.GLOBAL_BUFFER_OVERFLOW: Words(
+        "Выход за границу глобального массива",
+        "Индекс вышел за пределы массива, объявленного вне функций.",
+    ),
+    SanitizerKind.USE_AFTER_FREE: Words(
+        "Обращение к освобождённой памяти",
+        "Память уже отдана через free, а код продолжает ею пользоваться.",
+    ),
+    SanitizerKind.USE_AFTER_SCOPE: Words(
+        "Обращение к переменной после конца её блока",
+        "Указатель ведёт на локальную переменную, блок которой уже закончился.",
+    ),
+    SanitizerKind.DOUBLE_FREE: Words(
+        "Повторное освобождение памяти",
+        "free вызвана дважды для одного и того же блока.",
+    ),
+    SanitizerKind.BAD_FREE: Words(
+        "Освобождение не той памяти",
+        "free получила указатель, который не был выдан malloc/calloc/realloc.",
+    ),
+    SanitizerKind.MEMORY_LEAK: Words(
+        "Утечка памяти",
+        "Память, выделенная malloc/calloc, не освобождена через free до конца программы.",
+    ),
+    SanitizerKind.NULL_DEREFERENCE: Words(
+        "Обращение по нулевому указателю",
+        "Код разыменовал указатель, равный NULL.",
+    ),
+    SanitizerKind.SEGFAULT: Words(
+        "Обращение к недоступной памяти",
+        "Программа обратилась к адресу, который ей не принадлежит (segmentation fault).",
+    ),
+    SanitizerKind.STACK_OVERFLOW: Words(
+        "Переполнение стека",
+        "Слишком глубокая цепочка вызовов — чаще всего рекурсия без выхода.",
+    ),
+    SanitizerKind.INTEGER_OVERFLOW: Words(
+        "Переполнение целого числа",
+        "Результат арифметики не помещается в тип — для int это неопределённое поведение.",
+    ),
+    SanitizerKind.DIVISION_BY_ZERO: Words(
+        "Деление на ноль",
+        "Делитель в / или % оказался равен нулю.",
+    ),
+    SanitizerKind.INVALID_SHIFT: Words(
+        "Недопустимый сдвиг",
+        "Сдвиг на отрицательное число бит, на ширину типа и больше, или сдвиг"
+        " отрицательного числа.",
+    ),
+    SanitizerKind.INDEX_OUT_OF_BOUNDS: Words(
+        "Индекс за границей массива",
+        "Индекс меньше нуля или не меньше размера массива.",
+    ),
+    SanitizerKind.OTHER: Words(
+        "Другая ошибка",
+        "Санитайзер нашёл ошибку другого рода — подробности в его отчёте.",
+    ),
+}
+
+
+def sanitizer_place(file: str | None, line: int | None, function: str | None) -> str:
+    parts: list[str] = []
+    if line is not None:
+        parts.append(f"строка {line}")
+    if function:
+        parts.append(f"функция {function}")
+    if file and file != "solution.c":
+        parts.append(f"файл {file}")
+    return ", ".join(parts) if parts else "место не определено"
+
+
+# --------------------------------------------------------------------------------------
+# Rules
+# --------------------------------------------------------------------------------------
+
+CONSTRUCTS: Final = {
+    "if": "if",
+    "switch": "switch",
+    "ternary": "тернарный оператор ?:",
+    "for": "цикл for",
+    "while": "цикл while",
+    "do_while": "цикл do-while",
+    "goto": "goto",
+    "label": "метки (для goto)",
+    "break": "break",
+    "continue": "continue",
+    "subscript": "обращение по индексу [ ]",
+    "deref": "разыменование указателя *",
+    "address_of": "взятие адреса &",
+    "member": "доступ к полю через точку",
+    "arrow": "доступ к полю через ->",
+    "cast": "приведение типа",
+    "sizeof": "sizeof",
+    "indirect_call": "вызов через указатель на функцию",
+    "compound_literal": "составные литералы",
+    "string_literal": "строковые литералы",
+    "char_literal": "символьные литералы",
+    "float_literal": "дробные константы",
+    "function_def": "определения функций",
+    "global_var": "глобальные переменные",
+    "static_var": "статические переменные",
+    "array_decl": "объявления массивов",
+    "pointer_decl": "объявления указателей",
+    "function_pointer_decl": "указатели на функции",
+    "vla": "массивы переменной длины",
+    "struct_decl": "struct",
+    "union_decl": "union",
+    "enum_decl": "enum",
+    "typedef": "typedef",
+    "macro_def": "#define",
+    "computed_include": "#include с макросом",
+}
+
+RULE_GROUPS: Final = {
+    "loop": "циклы (for, while, do-while)",
+    "branch": "ветвления (if, switch, ?:)",
+    "array": "массивы",
+    "pointer": "указатели",
+    "bitwise": "побитовые операции",
+    "logical": "логические операторы (&&, ||, !)",
+    "comparison": "сравнения (<, >, ==, …)",
+    "inc_dec": "++ и --",
+    "compound_assign": "составное присваивание (+=, -= и т. п.)",
+}
+assert set(RULE_GROUPS) == set(GROUPS)
+
+OPERATORS: Final = {"neg": "унарный минус", "pos": "унарный плюс"}
+
+
+def rule_item(item: str) -> str:
+    """A rule item (`loop`, `call:strlen`, `op:%`, ...) in words."""
+    try:
+        parsed = _parse_rule_item(item)
+    except UnknownRuleItemError:
+        return item
+    match parsed.kind:
+        case ItemKind.CONSTRUCT:
+            if item.startswith("op:"):
+                op = item[3:]
+                return OPERATORS.get(op, f"оператор {op}")
+            return CONSTRUCTS.get(item, item)
+        case ItemKind.GROUP:
+            return RULE_GROUPS.get(item, item)
+        case ItemKind.DERIVED:
+            return "рекурсия" if item == "recursion" else "собственные функции (кроме main)"
+        case ItemKind.CALL:
+            return f"вызов {parsed.name}()"
+        case ItemKind.INCLUDE:
+            return f"#include <{parsed.name}>"
+        case ItemKind.FUNCTION:
+            return f"функция {parsed.name}()"
+
+
+def rule(kind: RuleKind, item: str, bound: int | None = None) -> str:
+    """A restriction of the task, as shown before solving."""
+    name = rule_item(item)
+    match kind:
+        case RuleKind.FORBID:
+            return f"Нельзя: {name}."
+        case RuleKind.REQUIRE:
+            return f"Обязательно: {name}."
+        case RuleKind.MAX_COUNT:
+            return f"Не больше {bound}: {name}."
+
+
+def rules(restrictions: Rules) -> list[str]:
+    """Every restriction of a task, one sentence each."""
+    shown = [rule(RuleKind.FORBID, item) for item in restrictions.forbid]
+    shown += [rule(RuleKind.REQUIRE, item) for item in restrictions.require]
+    shown += [
+        rule(RuleKind.MAX_COUNT, item, bound) for item, bound in restrictions.max_count.items()
+    ]
+    return shown
+
+
+def _found(count_: int, lines: Sequence[int]) -> str:
+    where = f" — {lines_text(lines)}" if lines else ""
+    return f"в вашем коде найдено {count_}{where}"
+
+
+def violation(found: Violation) -> str:
+    """A broken rule, in one sentence."""
+    name = rule_item(found.item)
+    match found.kind:
+        case RuleKind.FORBID:
+            return f"Задача запрещает: {name}; {_found(found.count, found.lines)}."
+        case RuleKind.REQUIRE:
+            return f"Задача требует: {name}; в вашем коде этого нет."
+        case RuleKind.MAX_COUNT:
+            return (
+                f"Задача разрешает не больше {found.bound}: {name};"
+                f" {_found(found.count, found.lines)}."
+            )
+
+
+# --------------------------------------------------------------------------------------
+# Output comparison
+# --------------------------------------------------------------------------------------
+
+
+def mismatch_place(unit: MismatchUnit, index: int) -> str:
+    match unit:
+        case MismatchUnit.LINE:
+            return f"в строке {index}"
+        case MismatchUnit.TOKEN:
+            return f"в слове (числе) № {index}"
+        case MismatchUnit.BYTE:
+            return f"в символе № {index}"
+
+
+# --------------------------------------------------------------------------------------
+# Refusals
+# --------------------------------------------------------------------------------------
+
+FIELDS: Final = {
+    "source": "Код",
+    "stdin": "Ввод",
+    "fillings": "Текст в пропуске",
+    "text": "Ответ",
+    "output": "Ответ",
+}
+
+INVALID_INPUT: Final = {
+    "wrong_input_shape": "Форма отправлена не полностью. Обновите страницу и попробуйте снова.",
+    "nul_character": "В тексте есть нулевой символ (\\0) — уберите его.",
+    "invalid_unicode": "В тексте есть недопустимые символы.",
+    "wrong_blank_count": "Число заполненных пропусков не совпадает с заданием. Обновите страницу.",
+    "empty_order": "Сначала соберите программу: перенесите строки в список «Ваша программа».",
+    "repeated_block": "Одна и та же строка добавлена дважды.",
+    "unknown_block": "Набор строк устарел. Обновите страницу.",
+    "not_a_code_task": "Эта задача решается ответом, а не кодом.",
+    "not_a_question": "Эта задача решается кодом, а не ответом.",
+    "malformed_answer": "Ответ не подходит к этому вопросу. Обновите страницу и ответьте снова.",
+    "no_solution": "У этого задания нет эталонного решения.",
+}
+
+CONFLICTS: Final = {
+    "task_archived": "Задача в архиве: её можно смотреть, но не решать.",
+    "no_current_version": "У задачи нет действующей версии — её нужно импортировать заново.",
+}
+
+NOT_FOUND: Final = {
+    "course": "Такого курса нет.",
+    "task": "Такой задачи нет.",
+    "submission": "Такой попытки нет.",
+}
+
+
+def refusal(error: ServiceError) -> str:
+    """Why a service refused, for the user."""
+    params = error.params
+    if isinstance(error, NotFound):
+        return NOT_FOUND.get(str(params.get("what")), "Ничего не найдено.")
+    if isinstance(error, QueueFull):
+        limit = int(params.get("limit", 0))
+        return (
+            f"Очередь проверки заполнена: уже ждут {count(limit, 'посылка', 'посылки', 'посылок')}."
+            " Дождитесь результатов и отправьте снова."
+        )
+    if isinstance(error, InputTooLarge):
+        what = FIELDS.get(str(params.get("what")), "Текст")
+        return (
+            f"{what} слишком большой: {size(int(params.get('size', 0)))}"
+            f" при пределе {size(int(params.get('limit', 0)))}."
+        )
+    if isinstance(error, InvalidInput):
+        return INVALID_INPUT.get(error.code, "Сервер не принял эти данные.")
+    if isinstance(error, Conflict):
+        return CONFLICTS.get(error.code, "Сейчас это действие недоступно.")
+    return "Сервер отказался выполнить действие."
+
+
+# Refusals of the pages themselves, before any service is called.
+FORM_ERRORS: Final = {
+    "too_large": "Запрос слишком большой: не больше {limit}.",
+    "unsupported_media_type": "Форма отправлена в неожиданном формате.",
+    "malformed": "Форма повреждена. Обновите страницу и попробуйте снова.",
+    "choose_option": "Выберите вариант ответа.",
+    "choose_some": "Отметьте хотя бы один вариант.",
+    "match_all": "Подберите пару к каждому элементу.",
+    "empty_answer": "Введите ответ.",
+    "answer_too_long": "Ответ слишком длинный.",
+}
+
+HTTP_ERRORS: Final = {
+    404: Words("Страница не найдена", "По этому адресу ничего нет."),
+    405: Words("Так нельзя", "Этот адрес не принимает такой запрос."),
+}

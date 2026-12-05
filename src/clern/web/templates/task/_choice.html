@@ -1,0 +1,15 @@
+{# choice (radio buttons) and multi (checkboxes); ids are the options' indexes. #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/answer" hx-post="/tasks/{{ task.id }}/answer" hx-target="#result" data-busy-group>
+  <fieldset class="options">
+    <legend class="options__legend sr-only">{% if task.type == 'choice' %}Выберите один вариант{% else %}Отметьте все верные варианты{% endif %}</legend>
+    {% for option in task.options %}
+    <label class="option">
+      <input class="option__input" type="{{ 'radio' if task.type == 'choice' else 'checkbox' }}" name="option" value="{{ option.id }}">
+      <span class="option__text">{{ option.text|markdown_inline }}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action>Ответить</button>
+  </div>
+</form>

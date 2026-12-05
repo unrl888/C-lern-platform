@@ -1,0 +1,19 @@
+{# Hints revealed so far and the button for the next one. Context: task_id, hints (the
+   revealed ones), hints_total, fresh (just revealed one: focus it). #}
+<section id="hints" class="panel" aria-labelledby="hints-title">
+  <h2 id="hints-title" class="panel__title">Подсказки <span class="muted">{{ hints|length }} из {{ hints_total }}</span></h2>
+  {% if hints %}
+  <ol class="hint-list">
+    {% for hint in hints %}
+    <li class="hint prose"{% if fresh and loop.last %} tabindex="-1" data-focus-me{% endif %}>{{ hint|markdown }}</li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">Застряли? Подсказки открываются по одной; каждая записывается в статистику.</p>
+  {% endif %}
+  {% if hints|length < hints_total %}
+  <form method="post" action="/tasks/{{ task_id }}/hints" hx-post="/tasks/{{ task_id }}/hints" hx-target="#hints" hx-swap="outerHTML" data-busy-group>
+    <button type="submit" class="button">{% if hints %}Следующая подсказка ({{ hints|length + 1 }} из {{ hints_total }}){% else %}Показать подсказку{% endif %}</button>
+  </form>
+  {% endif %}
+</section>

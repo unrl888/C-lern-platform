@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}История — {{ task.title }}{% endblock %}
+{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p>
+  <h1>История попыток</h1>
+  {% if kinds|length > 1 %}
+  <nav class="filters" aria-label="Что показывать">
+    <a class="filters__item{% if kind is none %} filters__item--current{% endif %}" href="/tasks/{{ task.id }}/history"{% if kind is none %} aria-current="page"{% endif %}>Всё</a>
+    {% for option in kinds %}
+    <a class="filters__item{% if kind == option %} filters__item--current{% endif %}" href="/tasks/{{ task.id }}/history?kind={{ option }}"{% if kind == option %} aria-current="page"{% endif %}>{{ {'submit': 'Проверки', 'run': 'Запуски', 'answer': 'Ответы'}[option] }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</header>
+{% if items %}
+<div class="table-wrap">
+  <table class="history">
+    <thead>
+      <tr>
+        <th scope="col">Попытка</th>
+        <th scope="col">Результат</th>
+        <th scope="col" class="num">Время</th>
+        <th scope="col" class="num">Память</th>
+        <th scope="col" class="num">Инструкций</th>
+        <th scope="col">Когда</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td><a href="/submissions/{{ item.id }}">{% if item.kind == 'run' %}запуск{% else %}№{{ item.attempt }}{% endif %}</a></td>
+        <td>
+          {% if item.verdict %}{{ m.verdict_badge(item.verdict, small=true) }} {{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}
+          {% else %}<span class="muted">{{ W.SUBMISSION_STATUSES.get(item.status, item.status) }}</span>{% endif %}
+          {% if item.failed_test is not none %}<span class="muted"> · тест {{ item.failed_test + 1 }}</span>{% endif %}
+        </td>
+        <td class="num">{{ P.duration(item.cpu_time_ms) }}</td>
+        <td class="num">{{ P.memory(item.max_rss_kb) }}</td>
+        <td class="num">{{ P.instructions(item.instructions) }}</td>
+        <td>{{ m.moment(item.created_at) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if more %}
+<p><a class="button" href="/tasks/{{ task.id }}/history?{% if kind %}kind={{ kind }}&amp;{% endif %}before={{ items[-1].id }}">Более ранние</a></p>
+{% endif %}
+{% else %}
+<p class="muted">Здесь пока пусто.</p>
+{% endif %}
+{% endblock %}

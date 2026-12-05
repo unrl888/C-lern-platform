@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Курсы{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Курсы</h1>
+</header>
+{% if courses %}
+<ul class="course-list">
+  {% for course in courses %}
+  <li class="card course-card">
+    <h2 class="course-card__title"><a href="/courses/{{ course.id }}">{{ course.title }}</a></h2>
+    {% if course.description %}<div class="prose muted">{{ course.description|markdown }}</div>{% endif %}
+    <p class="progress-line">
+      <progress max="{{ course.tasks or 1 }}" value="{{ course.solved }}" aria-label="Решено задач курса"></progress>
+      <span>Решено {{ course.solved }} из {{ P.count(course.tasks, 'задачи', 'задач', 'задач') }} · {{ P.count(course.lessons, 'урок', 'урока', 'уроков') }}</span>
+    </p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state">
+  <p>Курсов пока нет.</p>
+  <p class="muted">Импортируйте курс командой <code>uv run python -m clern.content import &lt;каталог&gt;</code>, например <code>examples/demo</code>.</p>
+</div>
+{% endif %}
+{% endblock %}

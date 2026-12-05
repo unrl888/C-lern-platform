@@ -1,0 +1,31 @@
+{# match: a select per left item; the right items are listed once, lettered, in the view's
+   (shuffled) order. #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/answer" hx-post="/tasks/{{ task.id }}/answer" hx-target="#result" data-busy-group>
+  <div class="match">
+    <section class="match__right" aria-labelledby="match-right-title">
+      <h3 id="match-right-title" class="subsection-title">Описания</h3>
+      <ol class="match__letters">
+        {% for item in task.match.right %}
+        <li class="match__letter-item"><span class="match__letter" aria-hidden="true">{{ letter(loop.index0) }}</span><span class="match__text">{{ item.text|markdown_inline }}</span></li>
+        {% endfor %}
+      </ol>
+    </section>
+    <fieldset class="match__pairs">
+      <legend class="options__legend">Что чему соответствует</legend>
+      {% for left in task.match.left %}
+      <div class="match__row">
+        <label class="match__left" for="match-{{ left.id }}">{{ left.text|markdown_inline }}</label>
+        <select class="select" id="match-{{ left.id }}" name="right-{{ left.id }}">
+          <option value="">— выберите —</option>
+          {% for item in task.match.right %}
+          <option value="{{ item.id }}">{{ letter(loop.index0) }}. {{ item.text|markdown_text|truncate(60, true, '…', 0) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+    </fieldset>
+  </div>
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action>Ответить</button>
+  </div>
+</form>

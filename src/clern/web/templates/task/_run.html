@@ -1,0 +1,13 @@
+{# "Run on my input": part of the code form, so the code goes with it. #}
+<details class="run-panel">
+  <summary class="run-panel__summary">Запустить на своём вводе</summary>
+  <div class="run-panel__body">
+    <p class="muted">Программа соберётся и запустится один раз, без проверки: вы увидите, что она напечатает. Это не считается попыткой.</p>
+    <label class="field__label" for="stdin">Ввод (stdin)</label>
+    <textarea id="stdin" name="stdin" class="text-area mono" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">{{ "\n" }}{% if task.code.tests %}{{ task.code.tests[0].input }}{% endif %}</textarea>
+    <div class="actions">
+      <button type="submit" class="button" formaction="/tasks/{{ task.id }}/run" hx-post="/tasks/{{ task.id }}/run" hx-target="#run-result">Запустить</button>
+    </div>
+    <div id="run-result" class="result-slot" aria-live="polite"></div>
+  </div>
+</details>

@@ -1,0 +1,11 @@
+<nav class="task-nav" aria-label="Соседние задачи">
+  {% if place.previous %}
+  <a class="task-nav__link task-nav__link--prev" href="/tasks/{{ place.previous.id }}" rel="prev"><span aria-hidden="true">←</span> <span class="task-nav__label">{{ place.previous.title }}</span></a>
+  {% else %}<span class="task-nav__link task-nav__link--none"></span>{% endif %}
+  {% if place.position %}
+  <span class="task-nav__position">Урок {{ place.lesson_number }} · задача {{ place.position }} из {{ place.lesson.tasks|length }}</span>
+  {% endif %}
+  {% if place.next %}
+  <a class="task-nav__link task-nav__link--next" href="/tasks/{{ place.next.id }}" rel="next"><span class="task-nav__label">{{ place.next.title }}</span> <span aria-hidden="true">→</span></a>
+  {% else %}<span class="task-nav__link task-nav__link--none"></span>{% endif %}
+</nav>

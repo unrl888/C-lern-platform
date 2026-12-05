@@ -1,0 +1,167 @@
+{# A judged code submission. Context: sub (with a PublicJudgeResult), task, same_version. #}
+{% import "_macros.html" as m %}
+{% set r = sub.result %}
+{% set v = r.verdict.value %}
+{% set report = judge_report(r) %}
+{% set words = W.verdict(v) %}
+<div class="result result--{{ v|lower }}" data-verdict="{{ v }}">
+  <div class="verdict-banner verdict-banner--{{ v|lower }}">
+    {{ m.verdict_badge(v) }}
+    <div class="verdict-banner__text">
+      <p class="verdict-banner__title">{{ words.title }}</p>
+      <p class="verdict-banner__explanation">{{ words.explanation }}</p>
+    </div>
+  </div>
+  <p class="result__meta">
+    Попытка №{{ sub.attempt }} · {{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }}
+    · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a>
+  </p>
+
+  {% if report.failed and v not in ('OK', 'CE', 'RV') %}
+  <p class="result__lead">
+    {% if report.failed.visible %}Ошибка на примере {{ report.examples[report.failed.index] }}{% if report.failed.name %} «{{ report.failed.name }}»{% endif %} — подробности ниже.
+    {% else %}Ошибка на скрытом тесте №{{ report.failed.index + 1 }}. Его данные не показываются: подумайте, какие случаи ваш код не учитывает (ноль, отрицательные числа, крайние значения).{% endif %}
+  </p>
+  {% endif %}
+
+  {% if v == 'OK' and task and task.explanation %}
+  <section class="result__section panel panel--success">
+    <h3 class="result__title">Разбор</h3>
+    <div class="prose">{{ task.explanation|markdown }}</div>
+  </section>
+  {% endif %}
+
+  {% if r.violations %}
+  <section class="result__section">
+    <h3 class="result__title">Нарушены правила задачи</h3>
+    <ul class="violations">
+      {% for found in r.violations %}<li>{{ W.violation(found) }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if r.analysis_error and v != 'CE' %}
+  <section class="result__section">
+    <h3 class="result__title">Код не удалось разобрать</h3>
+    <p>Из-за этого не получилось проверить {% if v == 'RV' %}ограничения задачи{% else %}устройство кода{% endif %}. Сообщение анализатора:</p>
+    <pre class="compiler">{{ "\n" }}{{ r.analysis_error }}</pre>
+  </section>
+  {% endif %}
+
+  {% for out in report.compiles %}
+  {% if not out.compile.ok %}
+  <section class="result__section">
+    <h3 class="result__title">Сообщения компилятора</h3>
+    {% if out.compile.timed_out %}<p>Компиляция заняла слишком много времени и была остановлена.</p>{% endif %}
+    {% if out.text %}<pre class="compiler">{{ "\n" }}{{ out.text }}</pre>{% endif %}
+    {% if out.compile.output_truncated %}<p class="io__note">Показано не всё: сообщения обрезаны.</p>{% endif %}
+    <p class="muted small">Ищите первую строку с <code>error</code>: в ней номер строки кода и что не так. Остальные ошибки часто следуют из первой.</p>
+  </section>
+  {% else %}
+  <details class="result__section compiler-details"{% if v == 'OK' %}{% else %} open{% endif %}>
+    <summary>Предупреждения компилятора{% if out.warnings %} ({{ out.warnings }}){% endif %}{% if report.compiles|length > 1 %} — {{ W.PHASES[out.phase.value] }}{% endif %}</summary>
+    <p class="muted small">Программа собралась, но компилятор заметил подозрительные места — их стоит исправить.</p>
+    <pre class="compiler">{{ "\n" }}{{ out.text }}</pre>
+    {% if out.compile.output_truncated %}<p class="io__note">Показано не всё: сообщения обрезаны.</p>{% endif %}
+  </details>
+  {% endif %}
+  {% endfor %}
+
+  {% if report.findings %}
+  <section class="result__section">
+    <h3 class="result__title">Что нашёл санитайзер</h3>
+    {% for found in report.findings[:3] %}
+    {% with finding=found.sanitizer, where=found.where, tests=found.tests %}{% include "result/_finding.html" %}{% endwith %}
+    {% endfor %}
+    {% if report.findings|length > 3 %}<p class="muted small">И ещё {{ P.count(report.findings|length - 3, 'находка', 'находки', 'находок') }} — исправьте сначала эти.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if report.tests %}
+  <section class="result__section">
+    <h3 class="result__title">Тесты</h3>
+    <div class="table-wrap">
+      <table class="tests">
+        <thead>
+          <tr>
+            <th scope="col">№</th>
+            <th scope="col">Тест</th>
+            <th scope="col">Результат</th>
+            <th scope="col" class="num">Время</th>
+            <th scope="col" class="num">Память</th>
+            {% if report.instructions %}<th scope="col" class="num">Инструкций</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for test in report.tests %}
+          <tr class="tests__row{% if report.failed and test.index == report.failed.index %} tests__row--failed{% endif %}">
+            <td>{{ test.index + 1 }}</td>
+            <td>{% if test.visible %}пример {{ report.examples[test.index] }}{% if test.name %} <span class="muted">«{{ test.name }}»</span>{% endif %}{% else %}<span class="muted">скрытый</span>{% endif %}</td>
+            <td class="tests__verdict">{{ m.verdict_badge(test.verdict.value, small=true) }} {{ W.TEST_VERDICTS.get(test.verdict.value, test.verdict.value) }}</td>
+            <td class="num">{{ P.duration(test.cpu_time_ms) }}</td>
+            <td class="num">{{ P.memory(test.max_rss_kb) }}</td>
+            {% if report.instructions %}<td class="num">{{ P.instructions(test.instructions) }}</td>{% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if report.phase.phase.value == 'debug' %}
+    <p class="muted small">Время и память замерены в отладочной сборке с санитайзерами — она в несколько раз медленнее обычной.</p>
+    {% endif %}
+  </section>
+
+  {% for test in report.tests if test.visible %}
+  {% set diff = output_diff(test) %}
+  {% set failed = report.failed and test.index == report.failed.index %}
+  <details class="result__section test-detail"{% if failed %} open{% endif %}>
+    <summary>{{ m.verdict_badge(test.verdict.value, small=true) }} Пример {{ report.examples[test.index] }}{% if test.name %} «{{ test.name }}»{% endif %} — {{ W.TEST_VERDICTS.get(test.verdict.value, test.verdict.value) }}</summary>
+    {% if diff.mismatch %}
+    {% set mm = diff.mismatch %}
+    <p class="mismatch">Первое отличие — {{ W.mismatch_place(mm.unit, mm.index) }}:
+      {% if mm.expected is none %}ожидался конец вывода, а программа напечатала ещё «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».
+      {% elif mm.actual is none %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», а вывод программы уже закончился.
+      {% else %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», получено «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».{% endif %}
+    </p>
+    {% if diff.layout_only %}<p class="muted small">Значки: · пробел, → табуляция, ↵ перевод строки.</p>{% endif %}
+    {% endif %}
+    {% if test.verdict.value != 'SAN' and (test.status.value != 'exited' or test.exit_code) %}<p>{{ W.run_status(test.status, test.exit_code, test.signal) }}</p>{% endif %}
+    <div class="io-grid">
+      {{ m.plain_block(test.input, 'Ввод', test.input_truncated, '(пустой ввод)') }}
+      {{ m.output_block(diff.expected, 'Ожидаемый вывод', test.expected_truncated, '(пустой вывод)') }}
+      {{ m.output_block(diff.actual, 'Вывод программы', test.stdout_truncated, '(программа ничего не вывела)') }}
+    </div>
+    {% if test.stderr %}{{ m.plain_block(test.stderr, 'Поток ошибок (stderr)', test.stderr_truncated) }}{% endif %}
+  </details>
+  {% endfor %}
+  {% endif %}
+
+  {% if r.efficiency %}
+  {% set mine = r.efficiency %}
+  {% set ref = r.reference_efficiency %}
+  <section class="result__section">
+    <h3 class="result__title">Эффективность</h3>
+    <div class="table-wrap">
+      <table class="efficiency">
+        <thead>
+          <tr><th scope="col"><span class="sr-only">Показатель</span></th><th scope="col" class="num">Ваше решение</th>{% if ref %}<th scope="col" class="num">Эталон</th>{% endif %}</tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Инструкций процессора, всего по тестам</th><td class="num">{{ P.instructions(mine.instructions) }}</td>{% if ref %}<td class="num">{{ P.instructions(ref.instructions) }}</td>{% endif %}</tr>
+          <tr><th scope="row">Время процессора, всего по тестам</th><td class="num">{{ P.duration(mine.cpu_time_ms) }}</td>{% if ref %}<td class="num">{{ P.duration(ref.cpu_time_ms) }}</td>{% endif %}</tr>
+          <tr><th scope="row">Память, наибольшая</th><td class="num">{{ P.memory(mine.max_rss_kb) }}</td>{% if ref %}<td class="num">{{ P.memory(ref.max_rss_kb) }}</td>{% endif %}</tr>
+        </tbody>
+      </table>
+    </div>
+    {% if ref and mine.instructions and ref.instructions %}
+    {% set compared = P.ratio(mine.instructions, ref.instructions) %}
+    {% if compared %}<p>Инструкций выполнено {{ compared }} у эталонного решения.</p>{% endif %}
+    {% endif %}
+    <p class="muted small">Число инструкций не зависит от загрузки компьютера, поэтому сравнивать решения надёжнее по нему, а не по времени.</p>
+  </section>
+  {% endif %}
+
+  {% if r.error %}
+  <details class="result__section"><summary>Что случилось</summary><pre class="compiler">{{ "\n" }}{{ r.error }}</pre></details>
+  {% endif %}
+</div>

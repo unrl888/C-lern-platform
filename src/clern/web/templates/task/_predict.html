@@ -1,0 +1,23 @@
+{# predict: the program is shown with the statement; here is the answer. #}
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/answer" hx-post="/tasks/{{ task.id }}/answer" hx-target="#result" data-busy-group>
+  {% if task.predict.choices is not none %}
+  <fieldset class="options options--outputs">
+    <legend class="options__legend sr-only">Что выведет программа?</legend>
+    {% for choice in task.predict.choices %}
+    <label class="option option--output">
+      <input class="option__input" type="radio" name="choice" value="{{ choice.id }}">
+      {% if choice.text %}<pre class="option__output">{{ "\n" }}{{ choice.text }}</pre>{% else %}<span class="muted">(ничего не выведет)</span>{% endif %}
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% else %}
+  <div class="field">
+    <label class="field__label" for="predict-output">Что выведет программа? Впишите вывод целиком.</label>
+    <textarea id="predict-output" name="output" class="text-area mono" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+    <p class="field__help">{{ W.checker(task.predict.checker) }}</p>
+  </div>
+  {% endif %}
+  <div class="actions">
+    <button type="submit" class="button button--primary" data-primary-action>Ответить</button>
+  </div>
+</form>
