@@ -2276,6 +2276,227 @@ table.efficiency tbody th {
   font-weight: 700;
 }
 
+/* -- Statistics --------------------------------------------------------------------- */
+/* Charts are inline SVG stretched to their box; geometry comes from the page, colours from
+   here: the accent for amounts, the OK colour for OK. Text stays in HTML around them. */
+
+.stats-section {
+  margin-bottom: var(--space-6);
+}
+
+.stats-section > .section-title {
+  margin-bottom: var(--space-1);
+}
+
+.stat-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.stat-tile__label {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stat-tile__value {
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--fg);
+}
+
+.stat-tile__of {
+  font-size: 1rem;
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.stat-tile__note {
+  font-size: 0.85rem;
+  color: var(--fg-soft);
+}
+
+.chart-legend {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: 0.85rem;
+  color: var(--fg-soft);
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart-key {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.chart-key--ok {
+  background: var(--ok);
+}
+
+.chart-bar {
+  fill: var(--accent);
+}
+
+.chart-bar--ok {
+  fill: var(--ok);
+}
+
+.chart-grid,
+.chart-axis {
+  stroke: var(--border);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-axis {
+  stroke: var(--border-strong);
+}
+
+.activity {
+  margin: 0;
+}
+
+.activity__plot {
+  position: relative;
+  padding-left: 2rem;
+}
+
+.activity__svg {
+  display: block;
+  width: 100%;
+  height: 9rem;
+}
+
+.activity__tick {
+  position: absolute;
+  left: 0;
+  top: -0.6em;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity__hit {
+  fill: transparent;
+}
+
+.activity__day:hover .activity__hit {
+  fill: var(--surface-3);
+}
+
+.activity__weeks {
+  list-style: none;
+  margin: var(--space-1) 0 0 2rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity__weeks li {
+  padding-left: 3px;
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.stats-table-toggle {
+  margin-top: var(--space-3);
+}
+
+.stats-table-toggle > summary {
+  cursor: pointer;
+  color: var(--fg-soft);
+  font-size: 0.9rem;
+}
+
+.stats-table-toggle[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.verdict-bars {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.verdict-bars__row {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) 6.5rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.verdict-bars__svg {
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+}
+
+.verdict-bars__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+table.stats-table tbody th {
+  font-weight: 450;
+  min-width: 9rem;
+}
+
+table.stats-table thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+table.stats-table th,
+table.stats-table td {
+  padding-inline: var(--space-2);
+}
+
+.stats-yes,
+.stats-felt {
+  white-space: nowrap;
+}
+
+.stats-yes {
+  color: var(--ok);
+}
+
+.stats-note {
+  margin-top: var(--space-6);
+}
+
 /* -- Small screens ------------------------------------------------------------------ */
 
 @media (max-width: 40rem) {
@@ -2306,4 +2527,17 @@ table.efficiency tbody th {
     gap: var(--space-2);
   }
 
+  .activity__weeks li:nth-child(even) {
+    visibility: hidden;
+  }
+
+  .verdict-bars__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .verdict-bars__svg {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }

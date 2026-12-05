@@ -92,7 +92,7 @@ def review_lines(found: Page) -> list[str]:
 
 async def test_the_review_page_with_nothing_scheduled(client: httpx.AsyncClient) -> None:
     found = await page(client, "/review")
-    assert nav(found) == ["/review"]
+    assert nav(found) == ["/review", "/stats"]
     assert found.find("a", class_="site-nav__link", href="/review", aria_current="page")
     assert not found.find(class_="site-nav__count")
     assert "Повторять пока нечего" in found.text
@@ -159,6 +159,22 @@ async def test_the_review_queue(
         f"/tasks/{rsum}?from=review"
     ]
     assert await location(client, f"/review/next?after={rsum}") == "/review"
+
+
+async def test_the_header_links_are_on_every_page(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    await record_solve(session_factory, seeded[BINARY], hours_ago=30)
+    await schedule_concepts(session_factory, seeded.course_id, 1, today(), "recursion")
+    for url in (f"/courses/{seeded.course_id}", f"/tasks/{seeded[BINARY]}", "/review"):
+        found = await page(client, url)
+        assert nav(found) == ["/review", "/stats"], url
+        assert "Повторение 1 задача на сегодня" in found.text, url
+    # Error pages have the links, without the number.
+    for url in ("/no/such/page", "/tasks/999999", "/submissions/999999"):
+        found = await page(client, url, 404)
+        assert nav(found) == ["/review", "/stats"], url
+        assert not found.find(class_="site-nav__count"), url
 
 
 # --------------------------------------------------------------------------------------

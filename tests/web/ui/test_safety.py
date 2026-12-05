@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import AsyncIterator
+from datetime import date
 
 import httpx
 import pytest
@@ -49,7 +50,9 @@ from ...services.support import (
     demo_tasks,
     expected_output,
     judge_result,
+    move_back,
     outcome,
+    schedule_concepts,
     set_spec,
     wrong_on_every_test,
 )
@@ -395,7 +398,23 @@ async def every_page(
     pending = submission_id(
         await post_form(client, f"/tasks/{seeded[AVERAGE]}/submit", {"source": SOURCE})
     )
+    # On review: the choice task, solved in an earlier sitting, its topic due; then reviewed.
+    await move_back(factory, seeded[FORMAT])
+    await schedule_concepts(factory, seeded.course_id, 2, date(2000, 1, 1), "output")
+    on_review = [
+        "/review",
+        f"/tasks/{seeded[FORMAT]}",
+        f"/tasks/{seeded[AVERAGE]}?from=review",
+    ]
+    responses = [(u, await client.get(u)) for u in on_review]
+    reviewed = submission_id(
+        await post_form(client, f"/tasks/{seeded[FORMAT]}/answer", {"option": "0"})
+    )
     urls = [
+        "/review",  # nothing left today
+        "/stats",
+        f"/stats?course={seeded.course_id}",
+        "/stats?course=999999",
         "/",
         f"/courses/{seeded.course_id}",
         *(f"/tasks/{seeded[name]}" for name in ALL_TASKS),
@@ -407,13 +426,17 @@ async def every_page(
         f"/submissions/{answer}",
         f"/submissions/{solved}",
         f"/submissions/{pending}",
+        f"/submissions/{reviewed}",
         "/no/such/page",
         "/tasks/999999",
         "/submissions/999999",
     ]
-    responses = [(u, await client.get(u)) for u in urls]
+    responses += [(u, await client.get(u)) for u in urls]
     fragments = [
-        *(f"/submissions/{number}/result" for number in (*range(1, 4), answer, solved, pending)),
+        *(
+            f"/submissions/{number}/result"
+            for number in (*range(1, 4), answer, solved, pending, reviewed)
+        ),
         f"/tasks/{seeded[AVERAGE]}/attempts",
         f"/tasks/{seeded[AVERAGE]}/rating",  # folded
         f"/tasks/{seeded[FORMAT]}/rating",  # open, rated
@@ -445,6 +468,14 @@ async def test_security_headers_and_no_inline_code(
     assert len(responses) > 35
     statuses = {response.status_code for _, response in responses}
     assert {200, 202, 404, 405, 409, 422} <= statuses
+    # The review and statistics markup is among them.
+    everything = "".join(response.text for _, response in responses)
+    markers = (
+        *("review-list", "review-notice", "review-line--promoted", "site-nav__count"),
+        *("activity__svg", "verdict-bars__svg", "stat-tile"),
+    )
+    for marker in markers:
+        assert marker in everything, marker
     for url, response in responses:
         assert response.headers["content-type"].startswith("text/html"), url
         for name, value in SECURITY_HEADERS.items():

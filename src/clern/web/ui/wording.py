@@ -116,6 +116,7 @@ MASTERY_NOTE: Final = (
 # --------------------------------------------------------------------------------------
 
 NAV_REVIEW: Final = "Повторение"
+NAV_STATS: Final = "Статистика"
 
 REVIEW_NOTICE: Final = (
     "Это повторение. Решите задачу заново, не открывая прошлые решения и подсказки:"
@@ -167,6 +168,34 @@ def review_note(outcome: str, days: int, solved: bool) -> str:
             f" засчитано: тема вернётся {in_days(days)}."
         )
     return f"Повторение не засчитано: тема вернётся {in_days(days)}."
+
+
+# --------------------------------------------------------------------------------------
+# Statistics
+# --------------------------------------------------------------------------------------
+
+STATS_NOTE: Final = (
+    "Попытка — это проверка решения или ответ на вопрос; запуски и ошибки компиляции"
+    " попытками не считаются. День начинается в 4 часа утра."
+)
+
+
+LESSON_CLOSED_AT: Final = f"закрыт, когда решено {MASTERY_PERCENT}{NBSP}% задач"
+
+
+def felt_tally(easy: int, normal: int, hard: int) -> list[str]:
+    """How the rated tasks felt, one part per answer given: `легко 2`, `сложно 1`."""
+    return [
+        f"{FELT_DIFFICULTY[key]}{NBSP}{number}"
+        for key, number in (("easy", easy), ("normal", normal), ("hard", hard))
+        if number
+    ]
+
+
+def streak(days: int) -> str:
+    if not days:
+        return "серии сейчас нет"
+    return f"{count(days, 'день', 'дня', 'дней')} подряд"
 
 
 def checker(spec: CheckerSpec) -> str:

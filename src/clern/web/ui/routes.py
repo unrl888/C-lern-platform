@@ -50,7 +50,7 @@ from clern.services import (
     TaskView,
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
-from clern.web.ui import wording
+from clern.web.ui import charts, wording
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.present import size
 from clern.web.ui.render import render
@@ -492,6 +492,22 @@ async def next_review(
         if item.task_id != skipped:
             return RedirectResponse(f"/tasks/{item.task_id}?from={FROM_REVIEW}", 303)
     return RedirectResponse("/review", 303)
+
+
+@router.get("/stats")
+async def stats_page(
+    request: Request, session: SessionDep, settings: SettingsDep, course: str | None = None
+) -> Response:
+    """Statistics of one course: `?course=<id>`, else the course of the latest attempt.
+    A `course` that is not a number is ignored; an unknown one is 404."""
+    chosen = _int_param(course, INT4_MAX)
+    stats = await services.course_stats(session, chosen, zone=settings.zone)
+    context = {
+        "stats": stats,
+        "activity": charts.activity_chart(stats.activity, stats.today),
+        "verdict_bars": charts.verdict_bars(stats.verdicts),
+    }
+    return await page(request, session, "stats.html", context)
 
 
 # --------------------------------------------------------------------------------------

@@ -129,6 +129,13 @@ def short_day(value: date) -> str:
     return f"{value.day}.{value.month:02}"
 
 
+def percent(part: int, whole: int) -> str:
+    """`75 %`, `—` when there is nothing to divide."""
+    if whole <= 0:
+        return "—"
+    return f"{round(part * 100 / whole)}{NBSP}%"
+
+
 def ratio(mine: float, reference: float) -> str | None:
     """How `mine` compares with `reference`: `в 1,5 раза больше`, `столько же`."""
     if mine <= 0 or reference <= 0:

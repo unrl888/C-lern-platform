@@ -23,6 +23,7 @@
     {% set due = review_due if review_due is defined else 0 %}
     <nav class="site-nav" aria-label="Разделы">
       <a class="site-nav__link" href="/review"{% if request.url.path == '/review' %} aria-current="page"{% endif %}>{{ W.NAV_REVIEW }}{% if due %} <span class="site-nav__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a>
+      <a class="site-nav__link" href="/stats"{% if request.url.path == '/stats' %} aria-current="page"{% endif %}>{{ W.NAV_STATS }}</a>
     </nav>
   </div>
 </header>

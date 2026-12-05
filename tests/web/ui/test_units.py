@@ -38,6 +38,7 @@ from clern.web.ui.present import (
     memory,
     mismatch_line,
     output_lines,
+    percent,
     ratio,
     short_day,
     size,
@@ -348,6 +349,8 @@ def test_days_and_shares() -> None:
     assert present_day(date(2026, 12, 6), today) == f"6{NB}декабря"
     assert present_day(date(2027, 1, 2), today) == f"2{NB}января 2027"
     assert short_day(date(2026, 9, 3)) == "3.09"
+    assert percent(2, 3) == f"67{NB}%"
+    assert percent(0, 0) == "—"
 
 
 def test_review_wording() -> None:
@@ -364,3 +367,12 @@ def test_review_wording() -> None:
     )
     assert W.review_note("lapsed", 1, False) == "Повторение не засчитано: тема вернётся завтра."
     assert "подсказки или решение" in W.review_note("lapsed", 1, True)
+
+
+def test_statistics_wording() -> None:
+    assert W.felt_tally(2, 0, 1) == [f"легко{NB}2", f"сложно{NB}1"]
+    assert W.felt_tally(0, 0, 0) == []
+    assert W.streak(0) == "серии сейчас нет"
+    assert W.streak(1) == f"1{NB}день подряд"
+    assert W.streak(5) == f"5{NB}дней подряд"
+    assert str(MASTERY_PERCENT) in W.LESSON_CLOSED_AT
