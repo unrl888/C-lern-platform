@@ -65,6 +65,42 @@ def test_type_shape(
     assert shape.is_variable_length() is variable_length, shape
 
 
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("int", {"int"}),
+        ("unsigned int", {"unsigned", "int"}),
+        ("long", {"long"}),
+        ("unsigned long long", {"unsigned", "long_long"}),
+        ("long double", {"long_double"}),
+        ("_Complex double", {"complex", "double"}),
+        ("signed char", {"signed", "char"}),
+        ("const unsigned char *restrict", {"unsigned", "char"}),
+        ("_Bool", {"bool"}),
+        ("bool", {"bool"}),
+        ("double[3][n]", {"double"}),
+        ("int (void)", {"int", "void"}),
+        ("float (*)(double, char)", {"float", "double", "char"}),
+        # Two `long` types, not one `long long`.
+        ("long (*)(long)", {"long"}),
+        ("void (*(*)(int))(void)", {"void", "int"}),
+        ("char *(*)(const char *, ...)", {"char"}),
+        ("size_t", {"size_t"}),
+        ("const size_t *", {"size_t"}),
+        ("struct point", set()),
+        ("struct point *", set()),
+        ("union number[4]", set()),
+        ("enum colour", set()),
+        ("struct (unnamed struct at main.c:3:9)", set()),
+        ("struct (unnamed struct at main.c:3:9) *", set()),
+        ("typeof(x) *", set()),
+        ("", set()),
+    ],
+)
+def test_type_names(supervisor: ModuleType, text: str, names: set[str]) -> None:
+    assert supervisor.analysis.type_names(text) == names
+
+
 # -- the text scan ----------------------------------------------------------------------
 
 
@@ -142,17 +178,23 @@ SYNTHETIC_AST: dict[str, Any] = {
         {
             **_node("0x10", "TypedefDecl", _loc(188, col=1), _loc(200)),
             "loc": _loc(200, file="/usr/include/x.h", line=10, includedFrom={"file": "main.c"}),
+            "name": "real",
+            "type": {"qualType": "double"},
         },
         # main.c:2. `includedFrom` above is not state: the file comes from `file` only.
         {
             **_node("0x11", "TypedefDecl", _loc(18), _loc(30)),
             "loc": _loc(30, file="main.c", line=2),
+            "name": "word",
+            "type": {"qualType": "unsigned long"},
         },
         {
-            # main.c:4, with no `file` key: the file is still main.c.
+            # main.c:4, with no `file` key: the file is still main.c. Its return type is
+            # the header's typedef, which the file did not define; `word` it did.
             **_node("0x20", "FunctionDecl", _loc(41), _loc(140, line=9)),
             "loc": _loc(45, line=4),
             "name": "main",
+            "type": {"qualType": "real (word)"},
             "inner": [
                 _node(
                     "0x21",
@@ -230,6 +272,7 @@ def test_location_replay(supervisor: ModuleType) -> None:
             "op:*": [1],
             "typedef": [2],
         },
+        "types": {"long": [2], "real": [4], "unsigned": [2]},
         "calls": {},
         "includes": [],
         "functions": [{"name": "main", "line": 4, "calls": []}],
@@ -324,6 +367,7 @@ def test_vocabulary_matches_the_contract(supervisor: ModuleType) -> None:
     assert set(analysis.BINARY_OPCODES) == set(models.BINARY_OPCODES)
     unary = {name[3:] for name in analysis.UNARY_NAMES.values() if name.startswith("op:")}
     assert unary == set(models.UNARY_OPCODES)
+    assert set(analysis.BUILTIN_TYPES) == set(models.BUILTIN_TYPES)
     # Every construct of the contract can be produced.
     assert produced >= models.CONSTRUCTS
 

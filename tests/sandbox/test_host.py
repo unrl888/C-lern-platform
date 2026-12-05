@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -198,6 +199,18 @@ async def test_garbage_instead_of_a_report() -> None:
     assert echo is not None  # `echo run --rm ...` prints its arguments and exits 0
     sandbox = DockerSandbox(SandboxSettings(docker=echo))
     with pytest.raises(SandboxError, match="not a valid report"):
+        await sandbox.run(small_job())
+
+
+async def test_report_of_an_image_built_before_a_protocol_change(tmp_path: Path) -> None:
+    fake = tmp_path / "docker"
+    fake.write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        """echo '{"version": 1, "error": "unsupported protocol version"}'\n"""
+    )
+    fake.chmod(0o755)
+    sandbox = DockerSandbox(SandboxSettings(docker=str(fake)))
+    with pytest.raises(SandboxError, match=r"protocol version 1.*rebuild the sandbox image"):
         await sandbox.run(small_job())
 
 

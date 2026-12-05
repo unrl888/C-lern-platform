@@ -151,7 +151,10 @@ async def test_file_names_are_never_options(c: CRunner) -> None:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"version": 2}, "unsupported protocol version 2"),
+        (
+            {"version": PROTOCOL_VERSION + 1},
+            f"unsupported protocol version {PROTOCOL_VERSION + 1}",
+        ),
         ({"surprise": True}, "surprise"),
         ({"files": {}}, "at least one file"),
         ({"build": {"sources": ["missing.c"]}}, "missing.c"),

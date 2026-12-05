@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 
 class _Model(BaseModel):
@@ -130,6 +130,16 @@ class SourceFacts(_Model):
 
     constructs: dict[str, list[int]]
     """Construct name (see CONSTRUCTS and the `op:` family) -> lines where it occurs."""
+
+    types: dict[str, list[int]] = Field(default_factory=dict)
+    """Type name -> lines of the declarations (variables, parameters, fields, function
+    return types), typedefs, casts, compound literals and `sizeof(type)` that name it.
+
+    A built-in type is named by its parts (see BUILTIN_TYPES): `unsigned long long` is
+    `unsigned` and `long_long`. Any other name is a typedef that the file did not define
+    itself (`size_t`); a typedef of the file stands for the types it was made of.
+    `struct`, `union` and `enum` types are not here. One entry per node and name.
+    Facts stored before protocol version 2 have no types."""
 
     calls: dict[str, list[int]]
     """Function name -> lines where it is referenced (called or address taken)."""
@@ -262,6 +272,28 @@ UNARY_OPCODES: frozenset[str] = frozenset({"++", "--", "!", "~", "neg", "pos"})
 """UnaryOperator is reported as `op:<name>`: prefix and postfix `++`/`--` are not told
 apart, unary minus is `op:neg`, unary plus is `op:pos`. Unary `*` and `&` are the
 constructs `deref` and `address_of`, not operators."""
+
+
+BUILTIN_TYPES: frozenset[str] = frozenset(
+    {
+        # as clang prints the type          reported as
+        "int",  #                           int, unsigned int
+        "char",  #                          char, signed char, unsigned char
+        "short",  #                         short, unsigned short
+        "long",  #                          long, unsigned long
+        "long_long",  #                     long long, unsigned long long
+        "float",  #                         float
+        "double",  #                        double
+        "long_double",  #                   long double
+        "bool",  #                          _Bool (`bool` of stdbool.h)
+        "void",  #                          void, `void *`; not the list in `main(void)`
+        "unsigned",  #                      any unsigned type, with the type it modifies
+        "signed",  #                        signed char
+        "complex",  #                       _Complex, with the type it modifies
+    }
+)
+"""Names of built-in types in `SourceFacts.types`. Clang prints the canonical spelling,
+so `unsigned x` is `unsigned` and `int`, `long int x` is `long`, `signed int x` is `int`."""
 
 
 def is_known_construct(name: str) -> bool:

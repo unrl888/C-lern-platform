@@ -206,7 +206,10 @@ class DockerSandbox:
         except ValidationError as exc:
             raise SandboxError(f"the container's answer is not a valid report: {exc}") from exc
         if report.version != PROTOCOL_VERSION:
-            raise SandboxError(f"unexpected report version {report.version}")
+            raise SandboxError(
+                f"the sandbox image speaks protocol version {report.version}, this code "
+                f"version {PROTOCOL_VERSION}: rebuild the sandbox image (make sandbox-image)"
+            )
         return report
 
     async def _run_container(self, payload: bytes, deadline_s: float) -> bytes:

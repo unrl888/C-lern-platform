@@ -118,6 +118,10 @@ def check_facts(facts: SourceFacts) -> None:
     for name, lines in facts.calls.items():
         assert lines == sorted(lines), name
         assert all(line >= 1 for line in lines), name
+    for name, lines in facts.types.items():
+        assert name.isidentifier(), f"type {name!r} is not a name"
+        assert lines == sorted(lines), name
+        assert all(line >= 1 for line in lines), name
     for function in facts.functions:
         assert function.calls == sorted(set(function.calls))
 

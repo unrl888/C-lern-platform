@@ -182,6 +182,33 @@ async def test_declarations_use_the_desugared_type(c: CRunner) -> None:
         "vla": [18],
     }
     assert facts.calls == {"identity": [30], "printf": [33], "sum": [33]}
+    # A typedef of the file is counted where it is defined, by what it is made of; the
+    # declarations that use it (8-10, 28-30) name no type. `int values[]` is an `int`.
+    assert facts.types == {
+        "char": [4, 27],
+        "int": [3, 5, 13, 13, 17, 17, 17, 17, 18, 19, 20, 27, 27, 31, 32],
+    }
+
+
+async def test_type_names(c: CRunner) -> None:
+    facts = await facts_of(c, "analysis_type_names.c")
+    assert facts.types == {
+        "bool": [27],  # a macro of stdbool.h for _Bool
+        "char": [11, 11, 18, 18, 19, 29, 30, 38, 38],  # unnamed parameters count too
+        "double": [10, 14, 31],  # return types; `REAL ratio` through the file's macro
+        "float": [10, 14, 31],  # parameters; the cast on line 31
+        # 12: the return type, `int (*f)(long)` and the unnamed parameter. `main(void)`
+        # on line 24 names `int` only. 28: `unsigned` is `unsigned int`. 36: `signed int`.
+        "int": [12, 12, 12, 24, 28, 33, 36, 43],
+        "long": [12, 32, 40, 41],  # `long int` is `long`; 41 is the cast, not the sizeof
+        "long_double": [26, 35],  # sizeof(long double); a field of an unnamed struct
+        "long_long": [5],  # the typedef; `big count` on line 25 names nothing
+        "short": [6, 37],  # a field; `short int`
+        "signed": [29],
+        "size_t": [26],  # a typedef of a header is a type of its own
+        "unsigned": [5, 28, 30, 40],
+        "void": [11, 18, 44],  # return types and the cast to `const void *`
+    }
 
 
 async def test_included_user_header_is_not_counted(c: CRunner) -> None:

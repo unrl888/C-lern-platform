@@ -132,6 +132,7 @@ def render(report: Report) -> str:
                 "analysis:\n"
                 f"  includes: {', '.join(facts.includes) or '-'}\n"
                 + "".join(f"  {name}: {lines}\n" for name, lines in facts.constructs.items())
+                + "".join(f"  type {name}: {lines}\n" for name, lines in facts.types.items())
                 + "".join(f"  call {name}: {lines}\n" for name, lines in facts.calls.items())
                 + "".join(
                     f"  function {f.name} (line {f.line}) calls {f.calls}\n"

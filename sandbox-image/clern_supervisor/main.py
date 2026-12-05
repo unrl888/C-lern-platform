@@ -32,7 +32,7 @@ from .analysis import source_facts
 from .job import Job, JobError, Limits, TestCase, parse_job
 from .process import OutputSpec, ProcessResult, kill_and_reap_all, run_process
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 WORK_DIR = "/work"
 SRC_DIR = "/work/src"

@@ -22,8 +22,11 @@ Which location decides whether a node "is in the file":
 The line reported is the spelling line of that location in the analysed file (for
 code from a macro defined in the file, the line of the `#define`).
 
-The vocabulary mirrors `CONSTRUCTS`, `BINARY_OPCODES` and `UNARY_OPCODES` in
-`clern/sandbox/models.py`; a host-side test checks that every name used here is known.
+Types are reported apart from constructs, by name, for every declaration, `typedef`,
+cast, compound literal and `sizeof(type)` spelled in the file (`type_names`).
+
+The vocabulary mirrors `CONSTRUCTS`, `BINARY_OPCODES`, `UNARY_OPCODES` and `BUILTIN_TYPES`
+in `clern/sandbox/models.py`; a host-side test checks that every name used here is known.
 """
 
 from __future__ import annotations
@@ -111,6 +114,8 @@ _MIDDLE_LOCATED = frozenset(
     }
 )
 _TYPED_DECLS = frozenset({"VarDecl", "ParmVarDecl", "FieldDecl"})
+_TYPE_BEARERS = _TYPED_DECLS | {"TypedefDecl", "CStyleCastExpr", "CompoundLiteralExpr"}
+"""Nodes whose `type` is a type the user wrote."""
 _TRANSPARENT_CALLEE = frozenset({"ImplicitCastExpr", "ParenExpr"})
 
 
@@ -262,6 +267,89 @@ def type_shape(type_text: str) -> TypeShape:
         start += 1
     layers, _ = _parse_declarator(tokens, start)
     return TypeShape(tuple(layers))
+
+
+# --------------------------------------------------------------------------------------
+# Type names
+# --------------------------------------------------------------------------------------
+
+TYPE_KEYWORDS: dict[str, str] = {
+    "int": "int",
+    "char": "char",
+    "short": "short",
+    "float": "float",
+    "double": "double",
+    "void": "void",
+    "unsigned": "unsigned",
+    "signed": "signed",
+    "_Bool": "bool",
+    "bool": "bool",
+    "_Complex": "complex",
+}
+"""Keyword as clang prints it -> the name it is reported under. `long` is not here: it
+is `long`, `long_long` or `long_double`, depending on its neighbours."""
+
+BUILTIN_TYPES: frozenset[str] = frozenset(
+    {*TYPE_KEYWORDS.values(), "long", "long_long", "long_double"}
+)
+"""Every name a built-in type is reported under (for the vocabulary test)."""
+
+_QUALIFIERS = frozenset(
+    {
+        "const",
+        "volatile",
+        "restrict",
+        "__restrict",
+        "__restrict__",
+        "_Atomic",
+        "_Nonnull",
+        "_Nullable",
+        "_Null_unspecified",
+        "__unaligned",
+    }
+)
+
+
+def _specifier_names(words: list[str]) -> set[str]:
+    """Names for one run of specifier words, e.g. `unsigned`, `long`, `long`."""
+    names = {TYPE_KEYWORDS.get(word, word) for word in words if word != "long"}
+    longs = words.count("long")
+    if longs and "double" in names:
+        names.remove("double")
+        names.add("long_double")
+    elif longs:
+        names.add("long_long" if longs > 1 else "long")
+    return names
+
+
+def type_names(type_text: str) -> set[str]:
+    """Names of the types that a type printed by clang mentions.
+
+    A built-in type is named by its parts: `unsigned long long` is `unsigned` and
+    `long_long`, `long double` is `long_double`, `_Bool` is `bool`. Clang prints
+    `unsigned` as `unsigned int` and `long int` as `long`, so that is what is reported.
+    Any other word is a typedef name (`size_t`) and is reported as it is. Qualifiers and
+    `struct`, `union` and `enum` types are not reported; pointer, array and function
+    types report what they are made of, parameters included.
+    """
+    names: set[str] = set()
+    run: list[str] = []
+    after_tag = False
+    for token in [*_type_tokens(type_text), ""]:
+        if token.endswith("(...)"):
+            continue  # typeof(...), __attribute__((...)), an unnamed struct
+        if _is_word(token):
+            if after_tag:
+                after_tag = False  # the tag itself
+            elif token in _TAG_KEYWORDS:
+                after_tag = True
+            elif token not in _QUALIFIERS:
+                run.append(token)
+            continue
+        after_tag = False
+        names |= _specifier_names(run)
+        run = []
+    return names
 
 
 # --------------------------------------------------------------------------------------
@@ -459,6 +547,8 @@ class _Collector:
         self.state = _LocationState()
         self.seen: set[str] = set()
         self.constructs: dict[str, list[int]] = {}
+        self.types: dict[str, list[int]] = {}
+        self.own_typedefs: set[str] = set()
         self.calls: dict[str, list[int]] = {}
         self.functions: list[_Function] = []
 
@@ -549,6 +639,7 @@ class _Collector:
         line = spot.line
         assert line is not None
 
+        self._count_types(node, kind, line)
         construct = SIMPLE_CONSTRUCTS.get(kind)
         if construct is not None:
             if (
@@ -605,6 +696,23 @@ class _Collector:
         elif kind in _TYPED_DECLS:
             self._classify_declaration(frame, kind, spot, line)
 
+    def _count_types(self, node: dict[str, Any], kind: str, line: int) -> None:
+        """Report the types a declaration, cast, compound literal or `sizeof` names."""
+        if kind in _TYPE_BEARERS:
+            written = _written_type(node.get("type"))
+        elif kind == "FunctionDecl":
+            # Only the return type: the parameters are declarations of their own.
+            written = _written_type(node.get("type")).partition("(")[0]
+        elif kind == "UnaryExprOrTypeTraitExpr":
+            written = _written_type(node.get("argType"))
+        else:
+            return
+        for name in type_names(written) - self.own_typedefs:
+            self.types.setdefault(name, []).append(line)
+        if kind == "TypedefDecl" and isinstance(node.get("name"), str):
+            # A typedef of the file stands for the types it was made of, counted above.
+            self.own_typedefs.add(node["name"])
+
     def _classify_declaration(self, frame: _Frame, kind: str, spot: _Spot, line: int) -> None:
         node = frame.node
         if kind == "VarDecl":
@@ -647,6 +755,13 @@ def _declared_type(node: dict[str, Any]) -> str:
     return ""
 
 
+def _written_type(type_info: object) -> str:
+    """The type as the user wrote it: typedef names are kept."""
+    if isinstance(type_info, dict) and isinstance(type_info.get("qualType"), str):
+        return str(type_info["qualType"])
+    return ""
+
+
 def _is_direct_call(children: list[Any] | None) -> bool:
     """Is the callee, after implicit casts and parentheses, a plain function name?"""
     if not children:
@@ -677,6 +792,7 @@ def source_facts(ast: dict[str, Any], file_name: str, source: bytes) -> dict[str
         constructs.setdefault("computed_include", []).extend(directives.computed_include_lines)
     return {
         "constructs": {name: sorted(lines) for name, lines in sorted(constructs.items())},
+        "types": {name: sorted(lines) for name, lines in sorted(collector.types.items())},
         "calls": {name: sorted(lines) for name, lines in sorted(collector.calls.items())},
         "includes": directives.includes,
         "functions": [
