@@ -39,6 +39,7 @@ from clern.web.ui.present import (
     mismatch_line,
     output_lines,
     ratio,
+    short_day,
     size,
 )
 from clern.web.ui.routes import attempt_events, course_url, rating_input
@@ -346,6 +347,7 @@ def test_days_and_shares() -> None:
     today = date(2026, 12, 5)
     assert present_day(date(2026, 12, 6), today) == f"6{NB}декабря"
     assert present_day(date(2027, 1, 2), today) == f"2{NB}января 2027"
+    assert short_day(date(2026, 9, 3)) == "3.09"
 
 
 def test_review_wording() -> None:

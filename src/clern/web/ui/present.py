@@ -124,6 +124,11 @@ def day(value: date, today: date | None = None) -> str:
     return text
 
 
+def short_day(value: date) -> str:
+    """`6.12`: for tight places such as chart labels."""
+    return f"{value.day}.{value.month:02}"
+
+
 def ratio(mine: float, reference: float) -> str | None:
     """How `mine` compares with `reference`: `в 1,5 раза больше`, `столько же`."""
     if mine <= 0 or reference <= 0:
