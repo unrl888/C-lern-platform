@@ -110,6 +110,62 @@ async def test_check_and_force_exclude_each_other(fake_judge: FakeJudge, tree: T
     assert caught.value.code == 2
 
 
+@pytest.mark.asyncio(loop_scope="session")
+async def test_check_only_one_lesson(fake_judge: FakeJudge, tree: Tree) -> None:
+    code, out, err = await run_cli(
+        ["import", str(tree.root), "--check", "--only", "02-conditions-and-loops"], fake_judge
+    )
+
+    assert (code, err) == (0, "")
+    names = [
+        f"{lesson.id}/{task.id}"
+        for lesson, task in load_course(tree.root).tasks()
+        if lesson.id == "conditions-and-loops"
+    ]
+    assert out == (
+        "".join(f"{'valid':<{STATUS_WIDTH}} {name}\n" for name in names)
+        + "\ndemo: 4 valid; check only, nothing was written; only 02-conditions-and-loops\n"
+    )
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_check_only_tasks_by_id(fake_judge: FakeJudge, tree: Tree) -> None:
+    argv = ["import", str(tree.root), "--check", "--only", AVERAGE, "--only", FORMAT]
+    code, out, _ = await run_cli(argv, fake_judge)
+
+    assert code == 0
+    assert out == (
+        f"{'valid':<{STATUS_WIDTH}} {FORMAT}\n{'valid':<{STATUS_WIDTH}} {AVERAGE}\n"
+        f"\ndemo: 2 valid; check only, nothing was written; only {AVERAGE}, {FORMAT}\n"
+    )
+    assert fake_judge.calls == [AVERAGE]
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_only_with_an_unknown_name(fake_judge: FakeJudge, tree: Tree) -> None:
+    code, out, err = await run_cli(
+        ["import", str(tree.root), "--check", "--only", "04-arrays"], fake_judge
+    )
+
+    assert (code, out) == (2, "")
+    assert err == (
+        "error: --only: no lesson '04-arrays' in the course;"
+        " its lessons: 01-input-output, 02-conditions-and-loops, 03-functions\n"
+    )
+    assert fake_judge.calls == []
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_only_needs_check(
+    fake_judge: FakeJudge, tree: Tree, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        await run_cli(["import", str(tree.root), "--only", "03-functions"], fake_judge)
+    assert caught.value.code == 2
+    assert "--only works with --check only" in capsys.readouterr().err
+    assert fake_judge.calls == []
+
+
 def test_main_builds_the_real_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # The content fails to load before the real judge or the database is used.
     assert main(["import", str(tmp_path / "missing"), "--check"]) == 2

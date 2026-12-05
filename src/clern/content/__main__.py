@@ -1,29 +1,40 @@
-"""Import a course into the database.
+"""Import a course into the database; turn lecture subtitles into plain text.
 
-uv run python -m clern.content import COURSE_DIR [--check | --force]
+uv run python -m clern.content import COURSE_DIR [--check [--only LESSON[/TASK]]... | --force]
+uv run python -m clern.content transcript FILE... [-o OUT]
 
-Prints one line per task as it is processed, then the problems of every failed task, then
-a summary. Exit code 0 when everything is fine, 1 when some task failed, 2 when nothing
-could be imported (the content does not load, or the database is unreachable).
+`import` prints one line per task as it is processed, then the problems of every failed
+task, then a summary. Exit code 0 when everything is fine, 1 when some task failed, 2 when
+nothing could be imported (the content does not load, the database is unreachable, or
+`--only` names a lesson or task the course does not have).
+
+`transcript` writes the clean text of the subtitle files (`clern.content.transcript`) to
+OUT, or to stdout. Exit code 0, or 2 when a file cannot be read or has no text.
 """
 
 import argparse
 import asyncio
+import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from clern.config import get_settings
-from clern.content.importer import TaskValidator, import_course
+from clern.content.importer import SelectionError, TaskValidator, import_course
 from clern.content.report import ImportReport, TaskOutcome, TaskResult
+from clern.content.transcript import TranscriptError, transcript
 from clern.db.session import create_engine, create_sessionmaker
 from clern.judge.pipeline import SandboxJudge
 from clern.sandbox.docker import DockerSandbox
 
 STATUS_WIDTH = 20
+
+_MARK_RE = re.compile(r"^\[[0-9:]+\] ", re.MULTILINE)
+_FILE_HEADER_RE = re.compile(r"^=== .* ===$", re.MULTILINE)
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -49,7 +60,32 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="also re-validate unchanged tasks and refresh their reference data"
         " (after a compiler or sandbox image change)",
     )
-    return parser.parse_args(argv)
+    command.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="LESSON[/TASK]",
+        help="with --check: validate only this lesson or task, by directory name"
+        " (04-arrays/02-reverse) or id (arrays/reverse); repeatable. The whole course"
+        " is still loaded: whether a task is admissible depends on the earlier lessons",
+    )
+    transcript_command = commands.add_parser(
+        "transcript",
+        help="turn lecture subtitles into plain text",
+        description="Turn subtitle files (.srt, .vtt) and plain transcripts (.txt) into"
+        " clean text with a time mark every minute; several files are joined in order.",
+    )
+    transcript_command.add_argument("files", nargs="+", type=Path, help="the subtitle files")
+    transcript_command.add_argument(
+        "-o", "--output", type=Path, help="write the text here instead of to stdout"
+    )
+    options = parser.parse_args(argv)
+    if options.command == "import" and options.only and not options.check:
+        command.error(
+            "--only works with --check only: an import needs the whole course,"
+            " and it skips unchanged tasks anyway"
+        )
+    return options
 
 
 # --------------------------------------------------------------------------------------
@@ -114,6 +150,8 @@ def render_summary(report: ImportReport) -> str:
         text += "; lessons: " + ", ".join(lessons)
     if report.check_only:
         text += "; check only, nothing was written"
+    if report.only:
+        text += "; only " + ", ".join(report.only)
     return text
 
 
@@ -140,6 +178,8 @@ async def run(
     options = _parse_args(argv)
     out = out or sys.stdout
     err = err or sys.stderr
+    if options.command == "transcript":
+        return write_transcript(options.files, options.output, out, err)
     if judge is None:
         judge = SandboxJudge(DockerSandbox())
     engine: AsyncEngine | None = None
@@ -160,7 +200,12 @@ async def run(
             check_only=options.check,
             force=options.force,
             on_task=progress,
+            only=options.only,
         )
+    except SelectionError as error:
+        for problem in error.problems:
+            print(f"error: --only: {problem}", file=err)
+        return 2
     except (SQLAlchemyError, OSError) as error:
         print(f"error: the database failed: {type(error).__name__}: {error}", file=err)
         return 2
@@ -179,6 +224,31 @@ async def run(
         print(f"\n{problems}", file=out)
     print(f"\n{render_summary(report)}", file=out)
     return exit_code(report)
+
+
+def write_transcript(files: Sequence[Path], output: Path | None, out: TextIO, err: TextIO) -> int:
+    """`transcript`: the text goes to `output`, or to `out`; problems to `err`."""
+    if output is not None and any(output.resolve() == file.resolve() for file in files):
+        print(f"error: {output} is one of the input files", file=err)
+        return 2
+    try:
+        text = transcript(files)
+    except TranscriptError as error:
+        print(f"error: {error}", file=err)
+        return 2
+    if output is None:
+        out.write(text)
+        return 0
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding="utf-8")
+    except OSError as error:
+        print(f"error: cannot write {output}: {error.strerror}", file=err)
+        return 2
+    words = len(_MARK_RE.sub("", _FILE_HEADER_RE.sub("", text)).split())
+    marks = len(_MARK_RE.findall(text))
+    print(f"{output}: {words} words, {marks} time marks, {len(files)} file(s)", file=out)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

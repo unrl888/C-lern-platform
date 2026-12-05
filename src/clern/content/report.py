@@ -90,6 +90,9 @@ class ImportReport:
     lessons_added: tuple[str, ...] = ()
     lessons_restored: tuple[str, ...] = ()
     lessons_archived: tuple[str, ...] = ()
+    only: tuple[str, ...] = ()
+    """`check_only` with a selection: the names of the lessons and tasks that were checked,
+    as given; empty when the whole course was."""
 
     @property
     def loaded(self) -> bool:

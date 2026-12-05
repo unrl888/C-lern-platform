@@ -22,7 +22,7 @@ time.
 """
 
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -82,17 +82,23 @@ async def import_course(
     check_only: bool = False,
     force: bool = False,
     on_task: OnTask | None = None,
+    only: Sequence[str] = (),
 ) -> ImportReport:
     """Import the course in `course_dir`; see the module docstring.
 
     `check_only`: load and validate every task, write nothing; `session_factory` may be
     None. `force`: also re-validate unchanged sandbox-backed tasks and replace the
     reference data of their current version. `on_task` is called with each task's result
-    as soon as it is known (for progress output).
+    as soon as it is known (for progress output). `only` (with `check_only`): validate
+    just the lessons and tasks it names (see `select_tasks`); the whole course is still
+    loaded, because whether a task is admissible depends on every earlier lesson.
 
     Problems with the content are reported, never raised. Database errors while writing a
-    task fail that task only; any other database error propagates.
+    task fail that task only; any other database error propagates. A name in `only` that
+    matches nothing raises `SelectionError`.
     """
+    if only and not check_only:
+        raise ValueError("only is supported with check_only: an import needs the whole course")
     path = Path(course_dir)
     try:
         course = load_course(path)
@@ -102,10 +108,64 @@ async def import_course(
     if problems:
         return ImportReport(path, check_only, force, course.id, content_problems=problems)
     if check_only:
-        return await _check(path, course, judge, force, on_task)
+        selected = select_tasks(course, only) if only else None
+        return await _check(path, course, judge, force, on_task, selected, tuple(only))
     if session_factory is None:
         raise ValueError("a session factory is required unless check_only is set")
     return await _Importer(session_factory, judge, course, path, force, on_task).run()
+
+
+# --------------------------------------------------------------------------------------
+# Selecting lessons and tasks
+# --------------------------------------------------------------------------------------
+
+
+class SelectionError(ValueError):
+    """Names of lessons or tasks that the course does not have; one problem per name."""
+
+    def __init__(self, problems: Sequence[str]) -> None:
+        self.problems: tuple[str, ...] = tuple(problems)
+        super().__init__("\n".join(self.problems))
+
+
+def _directory_name(item: Lesson | Task) -> str:
+    return item.source_dir.name if item.source_dir is not None else item.id
+
+
+def _is_named(item: Lesson | Task, name: str) -> bool:
+    return name in (item.id, _directory_name(item))
+
+
+def select_tasks(course: Course, names: Iterable[str]) -> frozenset[tuple[str, str]]:
+    """The (lesson id, task id) pairs of the tasks that `names` select.
+
+    A name is `LESSON` (every task of the lesson) or `LESSON/TASK`, each part a directory
+    name (`04-arrays`) or an id (`arrays`). Raises `SelectionError`, naming what the course
+    has, when a name matches nothing.
+    """
+    selected: set[tuple[str, str]] = set()
+    problems: list[str] = []
+    for name in names:
+        lesson_name, _, task_name = name.rstrip("/").partition("/")
+        lesson = next((item for item in course.lessons if _is_named(item, lesson_name)), None)
+        if lesson is None:
+            listing = ", ".join(map(_directory_name, course.lessons))
+            problems.append(f"no lesson {lesson_name!r} in the course; its lessons: {listing}")
+            continue
+        if not task_name:
+            selected.update((lesson.id, task.id) for task in lesson.tasks)
+            continue
+        task = next((item for item in lesson.tasks if _is_named(item, task_name)), None)
+        if task is None:
+            listing = ", ".join(map(_directory_name, lesson.tasks))
+            problems.append(
+                f"no task {task_name!r} in lesson {_directory_name(lesson)}; its tasks: {listing}"
+            )
+            continue
+        selected.add((lesson.id, task.id))
+    if problems:
+        raise SelectionError(problems)
+    return frozenset(selected)
 
 
 # --------------------------------------------------------------------------------------
@@ -197,10 +257,18 @@ async def _validate(
 
 
 async def _check(
-    path: Path, course: Course, judge: TaskValidator, force: bool, on_task: OnTask | None
+    path: Path,
+    course: Course,
+    judge: TaskValidator,
+    force: bool,
+    on_task: OnTask | None,
+    selected: frozenset[tuple[str, str]] | None = None,
+    only: tuple[str, ...] = (),
 ) -> ImportReport:
     results: list[TaskResult] = []
     for lesson, task in course.tasks():
+        if selected is not None and (lesson.id, task.id) not in selected:
+            continue
         problems = _unstorable_task(task)
         sandbox = sandbox_task(task)
         if not problems and sandbox is not None:
@@ -217,7 +285,7 @@ async def _check(
         results.append(result)
         if on_task is not None:
             on_task(result)
-    return ImportReport(path, True, force, course.id, tasks=tuple(results))
+    return ImportReport(path, True, force, course.id, tasks=tuple(results), only=only)
 
 
 # --------------------------------------------------------------------------------------

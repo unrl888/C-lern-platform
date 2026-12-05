@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from clern.content import CODE_UNSTORABLE_TEXT, TaskOutcome, TaskResult, import_course
+from clern.content import (
+    CODE_UNSTORABLE_TEXT,
+    SelectionError,
+    TaskOutcome,
+    TaskResult,
+    import_course,
+)
 from clern.judge.result import TaskValidation
 from clern.tasks import CodeTaskBase, PredictTask, load_course
 
@@ -85,3 +91,68 @@ async def test_content_that_does_not_load_reports_every_problem(
 async def test_a_database_is_required_unless_check_only(fake_judge: FakeJudge, tree: Tree) -> None:
     with pytest.raises(ValueError, match="session factory"):
         await import_course(None, fake_judge, tree.root)
+
+
+async def test_only_checks_the_selected_lessons_and_tasks(
+    fake_judge: FakeJudge, tree: Tree
+) -> None:
+    seen: list[TaskResult] = []
+    report = await import_course(
+        None,
+        fake_judge,
+        tree.root,
+        check_only=True,
+        on_task=seen.append,
+        only=["02-conditions-and-loops", "functions/binary", "03-functions/04-binary"],
+    )
+
+    assert report.ok
+    assert report.only == ("02-conditions-and-loops", "functions/binary", "03-functions/04-binary")
+    assert [result.name for result in seen] == [
+        "conditions-and-loops/true-conditions",
+        "conditions-and-loops/sum-to-n",
+        "conditions-and-loops/countdown",
+        "conditions-and-loops/sum-and-max",
+        "functions/binary",
+    ]
+    assert list(report.tasks) == seen
+    assert fake_judge.calls == [
+        "conditions-and-loops/sum-to-n",
+        "conditions-and-loops/countdown",
+        "conditions-and-loops/sum-and-max",
+        "functions/binary",
+    ]
+
+
+async def test_only_still_loads_the_whole_course(fake_judge: FakeJudge, tree: Tree) -> None:
+    tree.path(tree.task_file(AVERAGE, "statement.md")).unlink()
+    report = await import_course(
+        None, fake_judge, tree.root, check_only=True, only=["03-functions"]
+    )
+    assert not report.loaded
+    assert fake_judge.calls == []
+
+
+async def test_only_with_unknown_names_names_what_exists(fake_judge: FakeJudge, tree: Tree) -> None:
+    with pytest.raises(SelectionError) as caught:
+        await import_course(
+            None,
+            fake_judge,
+            tree.root,
+            check_only=True,
+            only=["04-arrays", "functions/missing", "01-input-output", "x/y/z"],
+        )
+    assert caught.value.problems == (
+        "no lesson '04-arrays' in the course;"
+        " its lessons: 01-input-output, 02-conditions-and-loops, 03-functions",
+        "no task 'missing' in lesson 03-functions;"
+        " its tasks: 01-function-terms, 02-recursive-sum, 03-digit-sum, 04-binary",
+        "no lesson 'x' in the course;"
+        " its lessons: 01-input-output, 02-conditions-and-loops, 03-functions",
+    )
+    assert fake_judge.calls == []
+
+
+async def test_only_is_for_checks(fake_judge: FakeJudge, tree: Tree) -> None:
+    with pytest.raises(ValueError, match="check_only"):
+        await import_course(None, fake_judge, tree.root, only=["03-functions"])
