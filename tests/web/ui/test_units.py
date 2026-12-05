@@ -5,7 +5,7 @@ and the static files."""
 import hashlib
 import re
 from collections.abc import AsyncIterator, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -31,6 +31,7 @@ from clern.web.ui import STATIC_DIR
 from clern.web.ui import wording as W
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.markup import code_lines, fill_lines, markdown, markdown_inline, markdown_text
+from clern.web.ui.present import day as present_day
 from clern.web.ui.present import (
     duration,
     lines_text,
@@ -332,3 +333,27 @@ def test_vendored_files_are_listed_with_checksums() -> None:
     for path in vendored:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         assert digest in readme, path
+
+
+# --------------------------------------------------------------------------------------
+# Review and statistics wording
+# --------------------------------------------------------------------------------------
+
+NB = "\N{NO-BREAK SPACE}"
+
+
+def test_days_and_shares() -> None:
+    today = date(2026, 12, 5)
+    assert present_day(date(2026, 12, 6), today) == f"6{NB}декабря"
+    assert present_day(date(2027, 1, 2), today) == f"2{NB}января 2027"
+
+
+def test_review_wording() -> None:
+    assert W.in_days(1) == "завтра"
+    assert W.in_days(3) == f"через 3{NB}дня"
+    assert W.in_days(35) == f"через 35{NB}дней"
+    assert W.review_upcoming(0, 0) == "В ближайшие 7 дней повторять нечего."
+    assert W.review_upcoming(0, 2) == f"Завтра повторять нечего, в ближайшие 7 дней — 2{NB}темы."
+    assert W.review_upcoming(1, 5) == (
+        f"Завтра к повторению 1{NB}тема, в ближайшие 7 дней — 5{NB}тем."
+    )

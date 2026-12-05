@@ -4,7 +4,7 @@ where two outputs differ. Text they return is plain; templates escape it."""
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Final
 
 from clern.judge.checkers import MismatchUnit
@@ -114,6 +114,14 @@ def timestamp(moment: datetime) -> str:
 
 def iso(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
+
+
+def day(value: date, today: date | None = None) -> str:
+    """A study day: `6 декабря`, with the year when it is not the year of `today`."""
+    text = f"{value.day}{NBSP}{MONTHS[value.month - 1]}"
+    if today is None or value.year != today.year:
+        text += f" {value.year}"
+    return text
 
 
 def ratio(mine: float, reference: float) -> str | None:

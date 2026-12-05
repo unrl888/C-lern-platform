@@ -41,6 +41,7 @@ from clern.services import (
     LessonOutline,
     NotFound,
     RatingInput,
+    ReviewQueue,
     RunInput,
     ServiceError,
     SubmissionSummary,
@@ -66,6 +67,8 @@ SOLVED_EVENT: Final = "clern-task-solved"
 """Sent in `HX-Trigger` with a finished attempt that solved the task (verdict `OK`)."""
 SOLUTION_EVENT: Final = "clern-solution-viewed"
 """Sent in `HX-Trigger` when the reference solution was shown."""
+FROM_REVIEW: Final = "review"
+"""`?from=review` on a task page: it was opened from the review queue."""
 CODE_FORMS: Final = frozenset({"program", "function", "fix"})
 QUESTION_TYPES: Final = frozenset({"predict", "choice", "multi", "match", "short"})
 
@@ -180,6 +183,21 @@ def _int_param(value: str | None, limit: int) -> int | None:
         return None
     number = int(value)
     return number if 1 <= number <= limit else None
+
+
+async def page(
+    request: Request,
+    session: AsyncSession,
+    template: str,
+    context: dict[str, Any],
+    *,
+    queue: ReviewQueue | None = None,
+) -> Response:
+    """A full page: `context` plus what the site header shows, the number of tasks due for
+    review today (`review_due`; error pages go without it)."""
+    if queue is None:
+        queue = await services.review_queue(session, zone=_settings(request).zone)
+    return render(request, template, {**context, "review_due": len(queue.items)})
 
 
 def attempt_kind(task_type: str) -> str:
@@ -363,13 +381,13 @@ async def home(request: Request, session: SessionDep) -> Response:
     courses = await services.list_courses(session)
     if len(courses) == 1:
         return RedirectResponse(course_url(courses[0].id, courses[0].current_lesson_id), 303)
-    return render(request, "courses.html", {"courses": courses})
+    return await page(request, session, "courses.html", {"courses": courses})
 
 
 @router.get("/courses/{course_id:int}")
 async def course_page(request: Request, session: SessionDep, course_id: int) -> Response:
     outline = await services.course_outline(session, _check_id(course_id, "course"))
-    return render(request, "course.html", {"course": outline})
+    return await page(request, session, "course.html", {"course": outline})
 
 
 @router.get("/tasks/{task_id:int}")
@@ -379,8 +397,9 @@ async def task_page(request: Request, session: SessionDep, task_id: int) -> Resp
     attempts = await services.task_history(
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
-    return render(
+    return await page(
         request,
+        session,
         "task.html",
         {
             "task": task,
@@ -405,8 +424,9 @@ async def history_page(
     items: list[SubmissionSummary] = await services.task_history(
         session, task.id, kind=chosen, limit=HISTORY_PAGE + 1, before=_int_param(before, INT8_MAX)
     )
-    return render(
+    return await page(
         request,
+        session,
         "history.html",
         {
             "task": task,
@@ -427,8 +447,9 @@ async def solution_page(request: Request, session: SessionDep, task_id: int) -> 
         solution = await services.reveal_solution(session, task.id)
     elif not task.solution_available:
         raise InvalidInput("no_solution", type=task.type)
-    return render(
+    return await page(
         request,
+        session,
         "solution.html",
         {"task": task, "place": await _place(session, task), "solution": solution},
     )
@@ -442,7 +463,27 @@ async def submission_page(request: Request, session: SessionDep, submission_id: 
     context = await result_context(session, submission)
     task: TaskView | None = context["task"]
     context["place"] = await _place(session, task) if task is not None else None
-    return render(request, "submission.html", context)
+    return await page(request, session, "submission.html", context)
+
+
+@router.get("/review")
+async def review_page(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    queue = await services.review_queue(session, zone=settings.zone)
+    return await page(request, session, "review.html", {"queue": queue}, queue=queue)
+
+
+@router.get("/review/next")
+async def next_review(
+    request: Request, session: SessionDep, settings: SettingsDep, after: str | None = None
+) -> Response:
+    """The first task of today's review queue other than `after` (a task id), or the
+    review page when there is none."""
+    skipped = _int_param(after, INT4_MAX)
+    queue = await services.review_queue(session, zone=settings.zone)
+    for item in queue.items:
+        if item.task_id != skipped:
+            return RedirectResponse(f"/tasks/{item.task_id}?from={FROM_REVIEW}", 303)
+    return RedirectResponse("/review", 303)
 
 
 # --------------------------------------------------------------------------------------
@@ -520,11 +561,15 @@ async def run(
 
 
 @router.post("/tasks/{task_id:int}/answer")
-async def answer(request: Request, session: SessionDep, task_id: int) -> Response:
+async def answer(
+    request: Request, session: SessionDep, settings: SettingsDep, task_id: int
+) -> Response:
     _check_id(task_id, "task")
     form = await read_form(request)
     task = await services.task_view(session, task_id)
-    submission = await services.answer(session, task_id, answer_input(task, form))
+    submission = await services.answer(
+        session, task_id, answer_input(task, form), zone=settings.zone
+    )
     return await _submitted(request, session, submission, 200)
 
 

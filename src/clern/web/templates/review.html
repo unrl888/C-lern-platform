@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{# Today's review queue. Context: queue (ReviewQueue). #}
+{% block title %}{{ W.NAV_REVIEW }}{% endblock %}
+{% block content %}
+{% set items = queue.items %}
+{% set several_courses = (items|map(attribute='course_id')|unique|list|length) > 1 %}
+<header class="page-head">
+  <h1>{{ W.NAV_REVIEW }}</h1>
+  {% if items %}
+  <p class="lead">Сегодня к повторению {{ P.count(items|length, 'задача', 'задачи', 'задач') }}. Вы их уже решали — решите заново и проверьте, что темы не забылись.</p>
+  <p class="review-start"><a class="button button--primary" href="/tasks/{{ items[0].task_id }}?from=review">Начать повторение →</a></p>
+  {% endif %}
+</header>
+
+{% if items %}
+<ol class="task-list review-list">
+  {% for item in items %}
+  <li class="task-row">
+    <a class="task-row__link" href="/tasks/{{ item.task_id }}?from=review">
+      <span class="task-row__number">{{ loop.index }}</span>
+      <span class="task-row__title">{{ item.title }}</span>
+    </a>
+    <span class="task-row__meta">
+      <span class="muted review-list__lesson">{% if several_courses %}{{ item.course_title }} · {% endif %}Урок {{ item.lesson_number }}. {{ item.lesson_title }}</span>
+      {{ m.type_badge(item.type) }}
+      {{ m.difficulty(item.difficulty) }}
+    </span>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<div class="empty-state review-empty">
+  {% if not queue.scheduled %}
+  <p><strong>Повторять пока нечего.</strong></p>
+  <p class="muted">Темы попадают сюда, когда вы решаете задачи: решённая сегодня задача приведёт свои темы на повторение завтра.</p>
+  {% elif queue.waiting %}
+  <p><strong>На сегодня ещё есть темы, но задачи по ним вы решали только что.</strong></p>
+  <p class="muted">Попытка сейчас не засчиталась бы как повторение.{% if queue.available_at %} Загляните после {{ m.moment(queue.available_at) }}.{% endif %}</p>
+  {% else %}
+  <p><strong>На сегодня всё повторено.</strong></p>
+  {% if queue.next_due_on %}<p class="muted">Следующее повторение — {{ W.in_days((queue.next_due_on - queue.today).days) }}, {{ P.day(queue.next_due_on, queue.today) }}.</p>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+{% if queue.scheduled %}<p class="review-upcoming muted">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>{% endif %}
+
+<details class="panel review-rules">
+  <summary class="review-rules__summary">Как устроено повторение</summary>
+  <ul class="review-rules__list">
+    {% for rule in W.REVIEW_RULES %}<li>{{ rule }}</li>{% endfor %}
+  </ul>
+</details>
+{% endblock %}
