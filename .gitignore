@@ -11,6 +11,9 @@ build/
 .coverage
 htmlcov/
 
+# Node, used only to build the vendored front-end files (tools/editor-bundle)
+node_modules/
+
 # Local configuration and secrets
 .env
 .env.*

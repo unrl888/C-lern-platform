@@ -1,0 +1,25 @@
+{
+  "name": "clern-editor-bundle",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Builds the vendored CodeMirror 6 bundle and copies htmx into src/clern/web/static/vendor/.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
+    "htmx.org": "2.0.11"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
