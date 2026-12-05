@@ -1,7 +1,9 @@
-"""Import a course into the database; turn lecture subtitles into plain text.
+"""Import a course into the database; turn lecture subtitles into plain text; report what
+the learner's work says about a course.
 
 uv run python -m clern.content import COURSE_DIR [--check [--only LESSON[/TASK]]... | --force]
 uv run python -m clern.content transcript FILE... [-o OUT]
+uv run python -m clern.content feedback COURSE [--lesson LESSON] [--json]
 
 `import` prints one line per task as it is processed, then the problems of every failed
 task, then a summary. Exit code 0 when everything is fine, 1 when some task failed, 2 when
@@ -10,6 +12,11 @@ nothing could be imported (the content does not load, the database is unreachabl
 
 `transcript` writes the clean text of the subtitle files (`clern.content.transcript`) to
 OUT, or to stdout. Exit code 0, or 2 when a file cannot be read or has no text.
+
+`feedback` prints, per task, the learner's rating and comment and how the task went
+(`clern.content.feedback`): a table, or JSON with `--json`. COURSE is the course directory
+or the course id. Exit code 0, or 2 when the database is unreachable, the course was never
+imported, or it has no such lesson.
 """
 
 import argparse
@@ -24,6 +31,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from clern.config import get_settings
+from clern.content.feedback import FeedbackError, collect, course_id, render_json, render_text
 from clern.content.importer import SelectionError, TaskValidator, import_course
 from clern.content.report import ImportReport, TaskOutcome, TaskResult
 from clern.content.transcript import TranscriptError, transcript
@@ -79,6 +87,24 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     transcript_command.add_argument(
         "-o", "--output", type=Path, help="write the text here instead of to stdout"
     )
+    feedback_command = commands.add_parser(
+        "feedback",
+        help="show how the learner rated and did the tasks of a course",
+        description="Per task: the learner's rating and comment, attempts and verdicts, hints,"
+        " the solution, and the time to solve; per lesson: whether it is closed and how its"
+        " ratings add up. Reads the database only.",
+    )
+    feedback_command.add_argument(
+        "course",
+        help="the course directory (only its id is read: course.yaml's id, else the directory"
+        " name) or the course id",
+    )
+    feedback_command.add_argument(
+        "--lesson",
+        metavar="LESSON",
+        help="only this lesson: its directory name (04-arrays), id (arrays) or number (4)",
+    )
+    feedback_command.add_argument("--json", action="store_true", help="print JSON")
     options = parser.parse_args(argv)
     if options.command == "import" and options.only and not options.check:
         command.error(
@@ -180,6 +206,8 @@ async def run(
     err = err or sys.stderr
     if options.command == "transcript":
         return write_transcript(options.files, options.output, out, err)
+    if options.command == "feedback":
+        return await write_feedback(options, session_factory, out, err)
     if judge is None:
         judge = SandboxJudge(DockerSandbox())
     engine: AsyncEngine | None = None
@@ -224,6 +252,37 @@ async def run(
         print(f"\n{problems}", file=out)
     print(f"\n{render_summary(report)}", file=out)
     return exit_code(report)
+
+
+async def write_feedback(
+    options: argparse.Namespace,
+    session_factory: async_sessionmaker[AsyncSession] | None,
+    out: TextIO,
+    err: TextIO,
+) -> int:
+    """`feedback`: the report goes to `out`; why there is none, to `err`."""
+    course, course_dir = course_id(options.course)
+    engine: AsyncEngine | None = None
+    if session_factory is None:
+        engine = create_engine(get_settings())
+        session_factory = create_sessionmaker(engine)
+    try:
+        report = await collect(
+            session_factory, course, lesson=options.lesson, course_dir=course_dir
+        )
+    except FeedbackError as error:
+        print(f"error: {error}", file=err)
+        return 2
+    except (SQLAlchemyError, OSError) as error:
+        first_line = str(error).split("\n", 1)[0]
+        print(f"error: the database failed: {type(error).__name__}: {first_line}", file=err)
+        print("no feedback: is the database running and migrated? (make db-up migrate)", file=err)
+        return 2
+    finally:
+        if engine is not None:
+            await engine.dispose()
+    out.write(render_json(report) if options.json else render_text(report))
+    return 0
 
 
 def write_transcript(files: Sequence[Path], output: Path | None, out: TextIO, err: TextIO) -> int:
