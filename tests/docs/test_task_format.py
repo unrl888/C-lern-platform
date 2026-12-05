@@ -91,6 +91,13 @@ def test_every_task_type_has_a_section(text: str) -> None:
     assert not missing, f"no section '### `type`' for: {missing}"
 
 
+def test_where_concept_labels_show(text: str, spans: set[str]) -> None:
+    """Concept labels drive the review schedule and are shown in the statistics' topic
+    table: the document must not claim that the learner never sees them."""
+    assert "нигде не показываются" not in text
+    assert {"/review", "/stats"} <= spans
+
+
 def test_every_task_key(spans: set[str]) -> None:
     keys = {name for model in TASK_MODELS.values() for name in model.model_fields}
     assert_documented(keys - FILE_FIELDS - {"source_dir"}, spans, "task.yaml keys")
