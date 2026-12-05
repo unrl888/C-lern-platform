@@ -16,6 +16,7 @@
     Попытка №{{ sub.attempt }} · {{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }}
     · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a>
   </p>
+  {% include "result/_review.html" %}
 
   {% if report.failed and v not in ('OK', 'CE', 'RV') %}
   <p class="result__lead">

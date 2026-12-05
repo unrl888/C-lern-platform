@@ -117,6 +117,11 @@ MASTERY_NOTE: Final = (
 
 NAV_REVIEW: Final = "Повторение"
 
+REVIEW_NOTICE: Final = (
+    "Это повторение. Решите задачу заново, не открывая прошлые решения и подсказки:"
+    " засчитывается только первая попытка."
+)
+
 REVIEW_RULES: Final = (
     "Повторяются темы курса: циклы, функции, указатели и всё, что отмечено у задач."
     " Тема попадает в расписание, когда вы впервые решаете задачу с ней, а повторить её —"
@@ -150,6 +155,18 @@ def review_upcoming(tomorrow: int, week: int) -> str:
     if not tomorrow:
         return f"Завтра повторять нечего, в ближайшие 7 дней — {topics(week)}."
     return f"Завтра к повторению {topics(tomorrow)}, в ближайшие 7 дней — {topics(week)}."
+
+
+def review_note(outcome: str, days: int, solved: bool) -> str:
+    """The line under a result: what the attempt did to the review schedule."""
+    if outcome == "promoted":
+        return f"Повторение засчитано: в следующий раз тема вернётся не раньше чем {in_days(days)}."
+    if solved:
+        return (
+            "Решено, но перед этим открывались подсказки или решение — повторение не"
+            f" засчитано: тема вернётся {in_days(days)}."
+        )
+    return f"Повторение не засчитано: тема вернётся {in_days(days)}."
 
 
 def checker(spec: CheckerSpec) -> str:

@@ -2240,6 +2240,42 @@ table.efficiency tbody th {
   margin-top: var(--space-2);
 }
 
+.review-notice {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--fg);
+  margin-top: 0;
+}
+
+.review-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border);
+  background: var(--info-soft);
+  color: var(--fg-soft);
+  font-size: 0.92rem;
+}
+
+.review-line--promoted {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.review-line--lapsed {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.review-line__mark {
+  font-weight: 700;
+}
+
 /* -- Small screens ------------------------------------------------------------------ */
 
 @media (max-width: 40rem) {

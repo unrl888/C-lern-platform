@@ -391,12 +391,17 @@ async def course_page(request: Request, session: SessionDep, course_id: int) -> 
 
 
 @router.get("/tasks/{task_id:int}")
-async def task_page(request: Request, session: SessionDep, task_id: int) -> Response:
+async def task_page(
+    request: Request, session: SessionDep, settings: SettingsDep, task_id: int
+) -> Response:
+    """A task. On review (`services.task_review`) it says so, and the answer area starts
+    empty: drafts of the review are kept apart from the old ones, per study day."""
     task = await services.open_task(session, _check_id(task_id, "task"))
     place = await _place(session, task)
     attempts = await services.task_history(
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
+    review = await services.task_review(session, task.id, zone=settings.zone)
     return await page(
         request,
         session,
@@ -407,6 +412,9 @@ async def task_page(request: Request, session: SessionDep, task_id: int) -> Resp
             "attempts": attempts,
             "editor": task.type in CODE_FORMS,
             "split": task.code is not None,
+            "review": review,
+            "from_review": request.query_params.get("from") == FROM_REVIEW,
+            "draft_suffix": f":review-{review.today.isoformat()}" if review.on_review else "",
         },
     )
 

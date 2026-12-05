@@ -1,6 +1,6 @@
 {# parsons: lines to put in order, by buttons, by keyboard or by dragging. The script keeps
    one hidden `order` field per chosen line. #}
-<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group data-parsons data-storage-key="clern:parsons:{{ task.id }}:v{{ task.version }}">
+<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group data-parsons data-storage-key="clern:parsons:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">
   <div class="parsons">
     <section class="parsons__column" aria-labelledby="parsons-pool-title">
       <h3 id="parsons-pool-title" class="parsons__title">Строки</h3>

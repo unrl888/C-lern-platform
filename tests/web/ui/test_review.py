@@ -13,19 +13,29 @@ import httpx
 import pytest
 import pytest_asyncio
 
+from clern.judge.verdicts import Verdict
+from clern.runner import Worker
 from clern.services.days import study_day
 from clern.web.ui import wording as W
 from clern.web.ui.present import day as day_label
 
 from ...services.support import (
+    BINARY,
+    COUNTDOWN,
+    DIGIT_SUM,
     FORMAT,
     RECURSIVE_SUM,
+    SECONDS,
+    SUM_TO_N,
+    ScriptedJudge,
     Seeded,
+    judge_result,
     midday_zone,
     move_back,
+    record_solve,
     schedule_concepts,
 )
-from .support import Factory, Page, Start, page, post_form
+from .support import HTMX, Factory, Page, Start, page, parse, post_form, submission_id
 
 pytestmark = [pytest.mark.db, pytest.mark.asyncio(loop_scope="session")]
 
@@ -45,6 +55,13 @@ def today() -> Any:
     return study_day(datetime.now(UTC), ZONE)
 
 
+async def finish(factory: Factory, url: str, *results: Any) -> None:
+    worker = Worker(factory, ScriptedJudge(queue=list(results)), url, zone=ZONE)
+    async with worker.connected():
+        for _ in results:
+            assert await worker.process_next() is not None
+
+
 async def location(client: httpx.AsyncClient, url: str) -> str:
     response = await client.get(url)
     assert response.status_code == 303, (url, response.status_code)
@@ -58,6 +75,14 @@ def plain(text: str) -> str:
 
 def nav(found: Page) -> list[str]:
     return [element.attrs["href"] for element in found.find("a", class_="site-nav__link")]
+
+
+def review_lines(found: Page) -> list[str]:
+    return [
+        element.attrs["class"]
+        for element in found.find("p")
+        if "review-line" in element.attrs.get("class", "")
+    ]
 
 
 # --------------------------------------------------------------------------------------
@@ -134,3 +159,149 @@ async def test_the_review_queue(
         f"/tasks/{rsum}?from=review"
     ]
     assert await location(client, f"/review/next?after={rsum}") == "/review"
+
+
+# --------------------------------------------------------------------------------------
+# A task on review
+# --------------------------------------------------------------------------------------
+
+
+def storage_keys(found: Page) -> list[str]:
+    return [e.attrs["data-storage-key"] for e in found.elements if "data-storage-key" in e.attrs]
+
+
+def next_links(found: Page) -> list[str]:
+    return [href for href in found.urls() if href.startswith("/review/next")]
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "concepts"),
+    [
+        (BINARY, "code", ("recursion",)),
+        (SECONDS, "fill", ("input",)),
+        (COUNTDOWN, "parsons", ("loops",)),
+    ],
+)
+async def test_a_task_on_review(
+    client: httpx.AsyncClient,
+    seeded: Seeded,
+    session_factory: Factory,
+    name: str,
+    kind: str,
+    concepts: tuple[str, ...],
+) -> None:
+    task_id = seeded[name]
+    plain = f"clern:{kind}:{task_id}:v1"
+
+    found = await page(client, f"/tasks/{task_id}")  # not solved yet
+    assert W.REVIEW_NOTICE not in found.text
+    assert storage_keys(found) == [plain]
+    assert next_links(found) == []
+
+    await record_solve(session_factory, task_id, hours_ago=30)
+    await schedule_concepts(session_factory, seeded.course_id, 2, today(), *concepts)
+    found = await page(client, f"/tasks/{task_id}")
+    assert W.REVIEW_NOTICE in found.text
+    assert found.find("p", class_="review-notice", role="status")
+    # A new draft for the review: the old one (or the solution) is not put back.
+    assert storage_keys(found) == [f"{plain}:review-{today().isoformat()}"]
+    assert next_links(found) == [f"/review/next?after={task_id}"]
+    assert "Следующая задача" not in found.text
+
+
+async def test_when_a_task_is_not_on_review(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    digits = seeded[DIGIT_SUM]
+    await record_solve(session_factory, digits, hours_ago=1)  # attempted in this sitting
+    await schedule_concepts(session_factory, seeded.course_id, 1, today(), "functions")
+    found = await page(client, f"/tasks/{digits}")
+    assert W.REVIEW_NOTICE not in found.text
+    assert storage_keys(found) == [f"clern:code:{digits}:v1"]
+    assert next_links(found) == []
+    assert "Следующая задача" in found.text
+
+    # Opened from the review page: the way on is the queue, whatever the task's state.
+    task = seeded[SUM_TO_N]
+    found = await page(client, f"/tasks/{task}?from=review")
+    assert next_links(found) == [f"/review/next?after={task}"]
+    assert W.REVIEW_NOTICE not in found.text
+    assert storage_keys(found) == [f"clern:code:{task}:v1"]
+    for other in ("reviews", "Review", "review%20"):
+        found = await page(client, f"/tasks/{task}?from={other}")
+        assert next_links(found) == [], other
+
+
+# --------------------------------------------------------------------------------------
+# The line under a result
+# --------------------------------------------------------------------------------------
+
+
+async def result_pages(client: httpx.AsyncClient, number: int) -> list[Page]:
+    fragment = await client.get(f"/submissions/{number}/result", headers=HTMX)
+    assert fragment.status_code == 200
+    return [await page(client, f"/submissions/{number}"), parse(fragment.text)]
+
+
+async def answer(client: httpx.AsyncClient, task_id: int, text: str) -> int:
+    return submission_id(await post_form(client, f"/tasks/{task_id}/answer", {"text": text}))
+
+
+async def test_the_result_says_what_the_review_did(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    rsum = seeded[RECURSIVE_SUM]
+    first = await answer(client, rsum, "10")  # entered: nothing to say
+    for found in await result_pages(client, first):
+        assert review_lines(found) == []
+
+    async def due_again() -> None:
+        await move_back(session_factory, rsum)
+        await schedule_concepts(session_factory, seeded.course_id, 2, today(), "recursion")
+
+    await due_again()
+    promoted = await answer(client, rsum, "10")
+    for found in await result_pages(client, promoted):
+        assert review_lines(found) == ["review-line review-line--promoted"]
+        assert plain(W.review_note("promoted", 7, True)) in found.text
+        assert "не раньше чем через 7 дней" in found.text
+
+    await due_again()
+    failed = await answer(client, rsum, "9")
+    for found in await result_pages(client, failed):
+        assert review_lines(found) == ["review-line review-line--lapsed"]
+        assert "Повторение не засчитано: тема вернётся завтра." in found.text
+
+    await due_again()
+    await post_form(client, f"/tasks/{rsum}/hints", htmx=True)
+    helped = await answer(client, rsum, "10")
+    for found in await result_pages(client, helped):
+        assert review_lines(found) == ["review-line review-line--lapsed"]
+        assert plain(W.review_note("lapsed", 1, True)) in found.text
+        assert "открывались подсказки или решение" in found.text
+
+    # With htmx the answer comes back as the fragment, with the line.
+    await due_again()
+    response = await post_form(client, f"/tasks/{rsum}/answer", {"text": "10"}, htmx=True)
+    assert review_lines(parse(response.text)) == ["review-line review-line--promoted"]
+    # No labels in the line.
+    assert "recursion" not in response.text
+
+
+async def test_the_result_of_judged_code_says_it_too(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory, app_database_url: str
+) -> None:
+    binary = seeded[BINARY]
+    submission_id(await post_form(client, f"/tasks/{binary}/submit", {"source": SOURCE}))
+    await finish(session_factory, app_database_url, judge_result())
+    await move_back(session_factory, binary)
+    await schedule_concepts(session_factory, seeded.course_id, 4, today(), "recursion", "functions")
+
+    number = submission_id(await post_form(client, f"/tasks/{binary}/submit", {"source": SOURCE}))
+    found = await page(client, f"/submissions/{number}")  # still in the queue
+    assert review_lines(found) == []
+    await finish(session_factory, app_database_url, judge_result(Verdict.WA))
+    for found in await result_pages(client, number):
+        assert review_lines(found) == ["review-line review-line--lapsed"]
+        assert "Повторение не засчитано: тема вернётся завтра." in found.text
+    assert re.search(r"review-line__mark", (await client.get(f"/submissions/{number}")).text)

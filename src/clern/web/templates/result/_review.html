@@ -1,0 +1,5 @@
+{# What the attempt did to the review schedule (sub.review, a ReviewNote), if anything.
+   Context: sub, v (the verdict code). #}
+{% if sub.review %}
+<p class="review-line review-line--{{ sub.review.outcome }}"><span class="review-line__mark" aria-hidden="true">{{ '↻' if sub.review.outcome == 'lapsed' else '✓' }}</span> {{ W.review_note(sub.review.outcome, sub.review.days, v == 'OK') }}</p>
+{% endif %}

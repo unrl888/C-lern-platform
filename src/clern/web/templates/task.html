@@ -31,6 +31,7 @@
   <section class="task__work" aria-labelledby="work-title">
     <h2 id="work-title" class="section-title">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
     <p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>
+    {% if review.on_review %}<p class="message review-notice" role="status">{{ W.REVIEW_NOTICE }}</p>{% endif %}
     {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
     {% if task.type in ('program', 'function', 'fix') %}{% include "task/_editor.html" %}
     {% elif task.type == 'fill' %}{% include "task/_fill.html" %}
@@ -60,7 +61,11 @@
     {% include "_attempts.html" %}
   </div>
 
-  {% if place.next %}
+  {% if review.on_review or from_review %}
+  <footer class="task__foot">
+    <a class="button button--quiet" href="/review/next?after={{ task.id }}">Следующее повторение →</a>
+  </footer>
+  {% elif place.next %}
   <footer class="task__foot">
     <a class="button button--quiet" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }} →</a>
   </footer>

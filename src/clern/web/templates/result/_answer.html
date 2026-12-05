@@ -15,6 +15,7 @@
     </div>
   </div>
   <p class="result__meta">Ответ №{{ sub.attempt }} · {{ m.moment(sub.created_at) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></p>
+  {% include "result/_review.html" %}
 
   {% if fb.type == 'choice' %}
     {% if fb.explain %}

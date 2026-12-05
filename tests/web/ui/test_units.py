@@ -357,3 +357,8 @@ def test_review_wording() -> None:
     assert W.review_upcoming(1, 5) == (
         f"Завтра к повторению 1{NB}тема, в ближайшие 7 дней — 5{NB}тем."
     )
+    assert W.review_note("promoted", 16, True) == (
+        f"Повторение засчитано: в следующий раз тема вернётся не раньше чем через 16{NB}дней."
+    )
+    assert W.review_note("lapsed", 1, False) == "Повторение не засчитано: тема вернётся завтра."
+    assert "подсказки или решение" in W.review_note("lapsed", 1, True)
