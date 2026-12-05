@@ -6,12 +6,15 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
-from sqlalchemy import BIGINT, TEXT, Connection, inspect, text
+from sqlalchemy import BIGINT, DATE, TEXT, Connection, inspect, text
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from .conftest import REPO_ROOT, alembic_config, run_alembic
+
+RATINGS_REVISION = "373c3aa1d024"
 
 
 async def reflect(database_url: str) -> dict[str, Any]:
@@ -68,6 +71,7 @@ async def test_upgrade_head_on_an_empty_database_creates_events(empty_database: 
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
     assert schema["tables"] == {
         "alembic_version",
+        "concept_reviews",
         "courses",
         "events",
         "lessons",
@@ -170,6 +174,73 @@ async def test_task_ratings_check_what_is_stored_and_come_and_go(migrated_databa
         "fk_task_ratings_task_id_tasks": ("tasks", "CASCADE"),
         "fk_task_ratings_task_version_id_task_versions": ("task_versions", "CASCADE"),
     }
+
+    await run_alembic(migrated_database, command.downgrade, RATINGS_REVISION + "-1")
+    assert await read() is None
+    await run_alembic(migrated_database, command.upgrade, "head")
+    assert await read() is not None
+
+
+@pytest.mark.db
+async def test_concept_reviews_check_boxes_and_come_and_go(migrated_database: str) -> None:
+    def reviews(connection: Connection) -> dict[str, Any] | None:
+        inspector = inspect(connection)
+        if "concept_reviews" not in inspector.get_table_names():
+            return None
+        return {
+            "columns": {c["name"]: c for c in inspector.get_columns("concept_reviews")},
+            "checks": {
+                check["name"]: check["sqltext"]
+                for check in inspector.get_check_constraints("concept_reviews")
+            },
+            "pk": inspector.get_pk_constraint("concept_reviews")["constrained_columns"],
+            "foreign_keys": {
+                fk["name"]: (fk["referred_table"], fk["options"].get("ondelete"))
+                for fk in inspector.get_foreign_keys("concept_reviews")
+            },
+            "indexes": {
+                ix["name"]: ix["column_names"] for ix in inspector.get_indexes("concept_reviews")
+            },
+        }
+
+    async def read() -> dict[str, Any] | None:
+        engine = create_async_engine(migrated_database, poolclass=NullPool)
+        try:
+            async with engine.connect() as connection:
+                return await connection.run_sync(reviews)
+        finally:
+            await engine.dispose()
+
+    async def execute(statement: str) -> None:
+        engine = create_async_engine(migrated_database, poolclass=NullPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(text(statement))
+        finally:
+            await engine.dispose()
+
+    found = await read()
+    assert found is not None
+    assert found["pk"] == ["course_id", "concept"]
+    assert isinstance(found["columns"]["due_on"]["type"], DATE)
+    assert found["columns"]["due_on"]["nullable"] is False
+    assert set(found["checks"]) == {"ck_concept_reviews_box", "ck_concept_reviews_counters"}
+    assert found["foreign_keys"] == {
+        "fk_concept_reviews_course_id_courses": ("courses", "CASCADE"),
+    }
+    assert found["indexes"] == {"ix_concept_reviews_due_on": ["due_on"]}
+
+    await execute("INSERT INTO courses (slug, title, std) VALUES ('c', 'C', 'c99')")
+    await execute(
+        "INSERT INTO concept_reviews (course_id, concept, box, due_on)"
+        " SELECT id, 'loops', 5, DATE '2026-12-06' FROM courses"
+    )
+    for box in (0, 6):
+        with pytest.raises(IntegrityError):
+            await execute(
+                "INSERT INTO concept_reviews (course_id, concept, box, due_on)"
+                f" SELECT id, 'box-{box}', {box}, DATE '2026-12-06' FROM courses"
+            )
 
     await run_alembic(migrated_database, command.downgrade, "-1")
     assert await read() is None

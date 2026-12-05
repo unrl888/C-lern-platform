@@ -7,7 +7,7 @@ Content (courses, lessons, tasks) is imported from disk. A task's content is imm
 pointing at the version it was made against.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -41,6 +41,9 @@ RATING_USEFULNESS = ("low", "normal", "high")
 """How useful a task felt to the user: мало пользы, нормально, полезно."""
 RATING_COMMENT_LIMIT = 2000
 """Longest comment on a task, in characters."""
+
+REVIEW_BOXES = 5
+"""Leitner boxes of the review schedule are numbered 1 to this (`clern.services.leitner`)."""
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -221,6 +224,35 @@ class TaskRating(Base):
     comment: Mapped[str | None] = mapped_column(Text)
     """The user's own words, trimmed; NULL when there are none."""
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ConceptReview(Base):
+    """The review schedule of one concept label of a course (`tasks.concepts`): a Leitner
+    box and the study day it is due on (`clern.services.leitner`). Created by the first
+    evidence that the concept is learnt; every change is also an event
+    (`concept_reviewed`)."""
+
+    __tablename__ = "concept_reviews"
+    __table_args__ = (
+        CheckConstraint(f"box BETWEEN 1 AND {REVIEW_BOXES}", name="box"),
+        CheckConstraint("successes >= 0 AND lapses >= 0", name="counters"),
+        Index(None, "due_on"),
+    )
+
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
+    )
+    concept: Mapped[str] = mapped_column(Text, primary_key=True)
+    box: Mapped[int] = mapped_column(SmallInteger)
+    due_on: Mapped[date]
+    """The study day (`clern.services.days`) from which the concept is due for review."""
+    successes: Mapped[int] = mapped_column(server_default=text("0"))
+    """Successes after entering: reviews passed (promotions) and practice that postponed one."""
+    lapses: Mapped[int] = mapped_column(server_default=text("0"))
+    """Times the concept went one box down: a solved task failed or solved only with help."""
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    """When the concept entered the schedule."""
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
