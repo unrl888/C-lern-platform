@@ -9,6 +9,7 @@ import contextlib
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
+from datetime import date
 from typing import Any
 
 import httpx
@@ -35,6 +36,8 @@ from ..services.support import (
     Seeded,
     demo_tasks,
     expected_output,
+    move_back,
+    schedule_concepts,
     seed_demo,
     wrong_on_every_test,
 )
@@ -750,3 +753,56 @@ async def test_wait_on_a_finished_submission_is_immediate(
 async def test_wait_for_an_unknown_submission_is_404(client: httpx.AsyncClient) -> None:
     response = await client.get("/api/submissions/999999", params={"wait": 5})
     assert response.status_code == 404
+
+
+async def test_review_queue(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    queue_fields = {
+        "today",
+        "items",
+        "due",
+        "waiting",
+        "available_at",
+        "next_due_on",
+        "tomorrow",
+        "week",
+        "scheduled",
+    }
+    empty = await client.get("/api/review")
+    assert empty.status_code == 200
+    assert set(empty.json()) == queue_fields
+    assert (empty.json()["items"], empty.json()["scheduled"]) == ([], 0)
+
+    task_id = seeded[RECURSIVE_SUM]
+    answered = await client.post(
+        f"/api/tasks/{task_id}/answers", json={"type": "short", "text": "10"}
+    )
+    assert answered.json()["review"] is None  # entered: nothing to say
+    await move_back(session_factory, task_id)
+    await schedule_concepts(session_factory, seeded.course_id, 2, date(2000, 1, 1), "recursion")
+
+    found = (await client.get("/api/review")).json()
+    assert set(found) == queue_fields
+    assert (found["due"], found["scheduled"]) == (1, 1)
+    [item] = found["items"]
+    assert item == {
+        "task_id": task_id,
+        "title": TASKS[RECURSIVE_SUM].title,
+        "type": "short",
+        "difficulty": TASKS[RECURSIVE_SUM].difficulty,
+        "course_id": seeded.course_id,
+        "course_title": item["course_title"],
+        "lesson_id": item["lesson_id"],
+        "lesson_number": 3,
+        "lesson_title": item["lesson_title"],
+        "topics": 1,
+    }
+    # Concept labels stay out of the queue.
+    assert "recursion" not in (await client.get("/api/review")).text
+
+    reviewed = await client.post(
+        f"/api/tasks/{task_id}/answers", json={"type": "short", "text": "10"}
+    )
+    assert reviewed.json()["review"] == {"outcome": "promoted", "days": 7}
+    assert (await client.get("/api/review")).json()["items"] == []

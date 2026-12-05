@@ -22,6 +22,7 @@ from clern.services import (
     HintsView,
     RatingInput,
     RatingView,
+    ReviewQueue,
     RunInput,
     SolutionView,
     SubmissionSummary,
@@ -107,9 +108,11 @@ async def run_custom(
 
 
 @router.post("/tasks/{task_id}/answers", status_code=201)
-async def answer(session: SessionDep, task_id: TaskId, body: AnswerBody) -> SubmissionView:
+async def answer(
+    session: SessionDep, settings: SettingsDep, task_id: TaskId, body: AnswerBody
+) -> SubmissionView:
     """Answer a question task; checked at once."""
-    return await services.answer(session, task_id, body)
+    return await services.answer(session, task_id, body, zone=settings.zone)
 
 
 @router.post("/tasks/{task_id}/hints")
@@ -131,6 +134,13 @@ async def rate_task(session: SessionDep, task_id: TaskId, body: RatingBody) -> R
     `high`), `comment`. Any of them may be left out, not all; the body replaces the rating
     as a whole. The current rating is also part of the task view."""
     return await services.rate_task(session, task_id, body)
+
+
+@router.get("/review")
+async def review_queue(session: SessionDep, settings: SettingsDep) -> ReviewQueue:
+    """Today's review queue: solved tasks to re-solve, the most overdue topic first, and
+    what falls due in the days ahead. Study days start at 04:00 in `CLERN_TIMEZONE`."""
+    return await services.review_queue(session, zone=settings.zone)
 
 
 @router.get("/submissions/{submission_id}")
