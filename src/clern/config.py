@@ -4,9 +4,11 @@ Defaults are meant for local development only: the service listens on loopback a
 the PostgreSQL started by `compose.yaml`.
 """
 
+from datetime import tzinfo
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -47,6 +49,10 @@ class Settings(BaseSettings):
     # Declared after `env` on purpose: the default factory reads the validated `env`.
     log_json: bool = Field(default_factory=_default_log_json)
     content_dir: Path = Path("content")
+    timezone: str | None = None
+    """IANA name of the learner's time zone (`Europe/Berlin`): study days, and with them the
+    review schedule and the statistics, follow its calendar. Unset or empty: the system's
+    local zone."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
@@ -86,6 +92,23 @@ class Settings(BaseSettings):
     @classmethod
     def _upper_log_level(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def _known_timezone(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip() or None
+        if isinstance(value, str):
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError(f"unknown time zone {value!r}; use an IANA name") from None
+        return value
+
+    @property
+    def zone(self) -> tzinfo | None:
+        """The configured time zone; None stands for the system's local zone."""
+        return ZoneInfo(self.timezone) if self.timezone is not None else None
 
 
 @lru_cache(maxsize=1)
