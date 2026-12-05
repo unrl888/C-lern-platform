@@ -17,7 +17,7 @@ Counting rules:
 - Days are study days (`clern.services.days`) in the learner's zone.
 
 The pure `build_*` functions take plain rows, so the arithmetic is tested without a
-database.
+database; `course_stats` loads the rows.
 """
 
 from collections import Counter
@@ -27,10 +27,16 @@ from datetime import date, datetime, timedelta
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from clern.db import models as db
 from clern.judge.verdicts import Verdict
+from clern.services.clock import database_now
 from clern.services.days import Zone, streak, study_day
+from clern.services.errors import NotFound
 from clern.services.progress import lesson_closed
+from clern.services.review import ATTEMPT_KINDS, read_queue
 
 ACTIVITY_DAYS: Final = 12 * 7
 """The activity chart covers this many study days, today included."""
@@ -400,4 +406,198 @@ def build_tiles(
         study_days=len(days),
         streak=streak(days, today),
         review_due=review_due,
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Loading
+# --------------------------------------------------------------------------------------
+
+
+async def _choose_course(
+    session: AsyncSession, courses: Sequence[CourseChoice], requested: int | None
+) -> CourseChoice | None:
+    """The requested course; else the course of the latest attempt; else the first."""
+    if requested is not None:
+        for course in courses:
+            if course.id == requested:
+                return course
+        raise NotFound("course", requested)
+    latest = await session.scalar(
+        select(db.Lesson.course_id)
+        .select_from(db.Submission)
+        .join(db.Task, db.Task.id == db.Submission.task_id)
+        .join(db.Lesson, db.Lesson.id == db.Task.lesson_id)
+        .where(db.Submission.kind.in_(ATTEMPT_KINDS))
+        .order_by(db.Submission.created_at.desc(), db.Submission.id.desc())
+        .limit(1)
+    )
+    for course in courses:
+        if course.id == latest:
+            return course
+    return courses[0] if courses else None
+
+
+async def _lessons(session: AsyncSession, course_id: int) -> list[LessonRow]:
+    rows = await session.execute(
+        select(db.Lesson.id, db.Lesson.title)
+        .where(db.Lesson.course_id == course_id, db.Lesson.archived_at.is_(None))
+        .order_by(db.Lesson.position, db.Lesson.id)
+    )
+    return [LessonRow(id=lesson_id, title=title) for lesson_id, title in rows]
+
+
+async def _tasks(session: AsyncSession, course_id: int) -> list[TaskRow]:
+    rows = await session.execute(
+        select(
+            db.Task.id,
+            db.Task.lesson_id,
+            db.Task.type,
+            db.Task.concepts,
+            db.TaskState.solved_at,
+            db.TaskState.hints_revealed,
+            db.TaskState.solution_viewed_at,
+            db.TaskRating.difficulty,
+        )
+        .join(db.Lesson, db.Lesson.id == db.Task.lesson_id)
+        .outerjoin(db.TaskState, db.TaskState.task_id == db.Task.id)
+        .outerjoin(db.TaskRating, db.TaskRating.task_id == db.Task.id)
+        .where(
+            db.Lesson.course_id == course_id,
+            db.Lesson.archived_at.is_(None),
+            db.Task.archived_at.is_(None),
+            db.Task.current_version_id.is_not(None),
+        )
+        .order_by(db.Lesson.position, db.Task.position, db.Task.id)
+    )
+    return [
+        TaskRow(
+            id=row.id,
+            lesson_id=row.lesson_id,
+            type=row.type,
+            concepts=tuple(str(label) for label in row.concepts),
+            solved_at=row.solved_at,
+            hints=row.hints_revealed or 0,
+            solution_viewed_at=row.solution_viewed_at,
+            felt=row.difficulty,
+        )
+        for row in rows
+    ]
+
+
+async def _attempts(session: AsyncSession, course_id: int) -> list[AttemptRow]:
+    rows = await session.execute(
+        select(
+            db.Submission.id,
+            db.Submission.task_id,
+            db.Task.title,
+            db.Submission.attempt,
+            db.Submission.kind,
+            db.Submission.verdict,
+            db.Submission.created_at,
+        )
+        .join(db.Task, db.Task.id == db.Submission.task_id)
+        .join(db.Lesson, db.Lesson.id == db.Task.lesson_id)
+        .where(
+            db.Lesson.course_id == course_id,
+            db.Submission.kind.in_(ATTEMPT_KINDS),
+            db.Submission.status == "done",
+            db.Submission.verdict.is_not(None),
+        )
+        .order_by(db.Submission.created_at, db.Submission.id)
+    )
+    return [
+        AttemptRow(
+            id=row.id,
+            task_id=row.task_id,
+            task_title=row.title,
+            attempt=row.attempt or 0,
+            kind=row.kind,
+            verdict=str(row.verdict),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+async def _schedule(session: AsyncSession, course_id: int) -> list[ScheduleRow]:
+    rows = await session.scalars(
+        select(db.ConceptReview).where(db.ConceptReview.course_id == course_id)
+    )
+    return [
+        ScheduleRow(concept=row.concept, box=row.box, due_on=row.due_on, lapses=row.lapses)
+        for row in rows
+    ]
+
+
+def _empty_tiles() -> Tiles:
+    return Tiles(
+        solved=0,
+        tasks=0,
+        lessons_closed=0,
+        lessons=0,
+        first_try=0,
+        study_days=0,
+        streak=0,
+        review_due=0,
+    )
+
+
+async def course_stats(
+    session: AsyncSession, course_id: int | None = None, *, zone: Zone
+) -> CourseStats:
+    """The statistics of `course_id` (`NotFound` if there is no such course); without one,
+    of the course of the latest attempt, else of the first course."""
+    async with session.begin():
+        now = await database_now(session)
+        today = study_day(now, zone)
+        courses = [
+            CourseChoice(id=row.id, title=row.title)
+            for row in await session.execute(
+                select(db.Course.id, db.Course.title).order_by(db.Course.id)
+            )
+        ]
+        course = await _choose_course(session, courses, course_id)
+        if course is None:
+            return CourseStats(
+                today=today,
+                course=None,
+                courses=[],
+                attempted=False,
+                tiles=_empty_tiles(),
+                activity=[],
+                verdicts=[],
+                lessons=[],
+                topics=[],
+                types=[],
+                recent=[],
+            )
+        lessons = await _lessons(session, course.id)
+        tasks = await _tasks(session, course.id)
+        attempts = await _attempts(session, course.id)
+        schedule = await _schedule(session, course.id)
+        queue = await read_queue(session, zone=zone)
+
+    solved = solving(attempts)
+    lesson_stats = build_lessons(lessons, tasks, solved)
+    return CourseStats(
+        today=today,
+        course=course,
+        courses=courses,
+        attempted=bool(attempts),
+        tiles=build_tiles(
+            lessons=lesson_stats,
+            tasks=tasks,
+            solved=solved,
+            attempts=attempts,
+            today=today,
+            zone=zone,
+            review_due=sum(item.course_id == course.id for item in queue.items),
+        ),
+        activity=build_activity(attempts, today, zone),
+        verdicts=build_verdicts(attempts),
+        lessons=lesson_stats,
+        topics=build_topics(tasks, solved, schedule),
+        types=build_types(tasks, solved),
+        recent=build_recent(attempts),
     )

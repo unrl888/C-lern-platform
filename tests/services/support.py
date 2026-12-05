@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -118,6 +119,26 @@ async def seed_demo(session_factory: async_sessionmaker[AsyncSession]) -> Seeded
             course_id = course
     assert len(tasks) == 12
     return Seeded(course_id, tasks)
+
+
+async def seed_second_course(
+    session_factory: async_sessionmaker[AsyncSession], directory: Path
+) -> int:
+    """Import a copy of the demo course as a second course, "Второй курс" (slug `second`),
+    in `directory`; return its id."""
+    target = directory / "second"
+    shutil.copytree(DEMO, target)
+    course_file = target / "course.yaml"
+    course_file.write_text(
+        course_file.read_text(encoding="utf-8").replace("Демо-курс", "Второй курс"),
+        encoding="utf-8",
+    )
+    report = await import_course(session_factory, FakeValidator(), target)
+    assert report.ok, report
+    async with session_factory() as session:
+        found = await session.scalar(select(db.Course.id).where(db.Course.slug == "second"))
+    assert found is not None
+    return found
 
 
 def demo_tasks() -> dict[str, Task]:

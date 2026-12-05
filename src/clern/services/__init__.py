@@ -53,6 +53,7 @@ from clern.services.review import (
     review_queue,
     task_review,
 )
+from clern.services.stats import CourseStats, course_stats
 from clern.services.views import RatingView, TaskView
 
 __all__ = [
@@ -61,6 +62,7 @@ __all__ = [
     "CompletionWatcher",
     "Conflict",
     "CourseOutline",
+    "CourseStats",
     "CourseSummary",
     "EventKind",
     "HintsView",
@@ -84,6 +86,7 @@ __all__ = [
     "TaskView",
     "answer",
     "course_outline",
+    "course_stats",
     "get_submission",
     "list_courses",
     "open_task",
