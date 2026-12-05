@@ -1,6 +1,7 @@
 """The review schedule on the real schema: what finished attempts do to `concept_reviews`
 through both callers of `apply_outcome` (answers in the web process, code in the runner),
-the `concept_reviewed` event and the note under a result, and concurrent finishes."""
+the `concept_reviewed` event and the note under a result, concurrent finishes, today's
+queue and whether a task is on review."""
 
 from __future__ import annotations
 
@@ -21,16 +22,22 @@ from clern.judge.verdicts import Verdict
 from clern.runner import Worker
 from clern.services import CodeInput, ReviewNote, RunInput
 from clern.services.days import study_day
+from clern.services.review import review_queue, task_review
 
 from .support import (
+    AVERAGE,
     BINARY,
+    DIGIT_SUM,
     FORMAT,
     RECURSIVE_SUM,
+    SUM_AND_MAX,
+    SUM_TO_N,
     ScriptedJudge,
     Seeded,
     judge_result,
     midday_zone,
     move_back,
+    record_solve,
     schedule_concepts,
 )
 
@@ -464,3 +471,114 @@ async def test_concurrent_finishes_neither_lose_updates_nor_deadlock(
     assert sorted(await actions(session_factory)) == sorted(
         [(first, "promoted"), (second, "promoted"), (first, "postponed"), (second, "postponed")]
     )
+
+
+# --------------------------------------------------------------------------------------
+# The queue and the task's review state
+# --------------------------------------------------------------------------------------
+
+
+async def queue(factory: Factory) -> services.ReviewQueue:
+    async with factory() as session:
+        return await review_queue(session, zone=ZONE)
+
+
+async def test_an_empty_schedule(session_factory: Factory, seeded: Seeded) -> None:
+    found = await queue(session_factory)
+    assert found.model_dump() == {
+        "today": today(),
+        "items": [],
+        "due": 0,
+        "waiting": 0,
+        "available_at": None,
+        "next_due_on": None,
+        "tomorrow": 0,
+        "week": 0,
+        "scheduled": 0,
+    }
+
+
+async def test_the_queue(session_factory: Factory, seeded: Seeded) -> None:
+    course = seeded.course_id
+    # loops: sum-to-n (fix), sum-and-max (program); accumulators: both; conditions: sum-and-max
+    await record_solve(session_factory, seeded[SUM_TO_N], hours_ago=30)
+    await record_solve(session_factory, seeded[SUM_AND_MAX], hours_ago=50)
+    # functions, recursion: binary (solved), digit-sum (not solved)
+    await record_solve(session_factory, seeded[BINARY], hours_ago=100)
+    # input: average, attempted two hours ago
+    await record_solve(session_factory, seeded[AVERAGE], hours_ago=2)
+    await schedule_concepts(session_factory, course, 2, day(-3), "loops")
+    await schedule_concepts(session_factory, course, 1, day(-1), "accumulators", "recursion")
+    await schedule_concepts(session_factory, course, 1, day(0), "input")
+    await schedule_concepts(session_factory, course, 3, day(0), "pointers")  # no task carries it
+    await schedule_concepts(session_factory, course, 1, day(1), "output")
+    await schedule_concepts(session_factory, course, 4, day(7), "arithmetic")
+    await schedule_concepts(session_factory, course, 5, day(30), "conditions")
+
+    found = await queue(session_factory)
+
+    # loops (most overdue): sum-and-max, attempted longer ago; it covers accumulators too.
+    # recursion: binary. input: waiting, average was attempted two hours ago.
+    assert [item.task_id for item in found.items] == [seeded[SUM_AND_MAX], seeded[BINARY]]
+    assert [item.topics for item in found.items] == [2, 1]
+    first = found.items[0]
+    assert (first.title, first.type, first.lesson_number, first.course_id) == (
+        "Сумма и максимум за один проход",
+        "program",
+        2,
+        course,
+    )
+    assert (found.due, found.waiting, found.scheduled) == (5, 1, 8)
+    assert found.available_at is not None
+    expected = datetime.now(UTC) + timedelta(hours=4)
+    assert abs((found.available_at - expected).total_seconds()) < 60
+    assert (found.next_due_on, found.tomorrow, found.week) == (day(1), 1, 2)
+
+    # An archived task is not offered; nor is a task of an archived lesson.
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            update(db.Task)
+            .where(db.Task.id == seeded[SUM_AND_MAX])
+            .values(archived_at=datetime.now(UTC))
+        )
+    found = await queue(session_factory)
+    assert [item.task_id for item in found.items] == [seeded[SUM_TO_N], seeded[BINARY]]
+
+
+async def test_a_queue_entry_is_not_repeated(session_factory: Factory, seeded: Seeded) -> None:
+    await record_solve(session_factory, seeded[DIGIT_SUM], hours_ago=30)
+    await schedule_concepts(
+        session_factory, seeded.course_id, 1, day(0), "functions", "loops", "parameters"
+    )
+    found = await queue(session_factory)
+    assert [(item.task_id, item.topics) for item in found.items] == [(seeded[DIGIT_SUM], 3)]
+
+
+async def task_on_review(factory: Factory, task_id: int) -> bool:
+    async with factory() as session:
+        return (await task_review(session, task_id, zone=ZONE)).on_review
+
+
+async def test_when_a_task_is_on_review(session_factory: Factory, seeded: Seeded) -> None:
+    binary = seeded[BINARY]
+    await schedule_concepts(session_factory, seeded.course_id, 2, day(0), "recursion")
+    assert not await task_on_review(session_factory, binary)  # not solved
+
+    await record_solve(session_factory, binary, hours_ago=5)
+    assert not await task_on_review(session_factory, binary)  # attempted in this sitting
+
+    await move_back(session_factory, binary, hours=2)
+    assert await task_on_review(session_factory, binary)
+    async with session_factory() as session:
+        assert (await task_review(session, binary, zone=ZONE)).today == today()
+
+    await schedule_concepts(session_factory, seeded.course_id, 2, day(1), "recursion")
+    assert not await task_on_review(session_factory, binary)  # nothing due
+
+    await schedule_concepts(session_factory, seeded.course_id, 2, day(0), "recursion")
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            update(db.Task).where(db.Task.id == binary).values(archived_at=datetime.now(UTC))
+        )
+    assert not await task_on_review(session_factory, binary)  # cannot be worked on
+    assert not await task_on_review(session_factory, 999_999)
