@@ -21,7 +21,7 @@ from clern.runner import Worker
 from clern.services import CodeInput, RatingInput
 from clern.services.days import study_day
 from clern.services.errors import NotFound
-from clern.services.stats import course_stats
+from clern.services.stats import ACTIVITY_DAYS, course_stats
 
 from .support import (
     BINARY,
@@ -73,7 +73,7 @@ async def test_nothing_attempted(session_factory: Factory, seeded: Seeded) -> No
     assert found.course.id == seeded.course_id
     assert not found.attempted
     assert (found.tiles.solved, found.tiles.tasks, found.tiles.lessons) == (0, 12, 3)
-    assert len(found.activity) == 84
+    assert len(found.activity) == ACTIVITY_DAYS
     assert found.verdicts == found.recent == []
     assert [lesson.number for lesson in found.lessons] == [1, 2, 3]
 

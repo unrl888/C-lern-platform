@@ -1,14 +1,17 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{# Statistics of one course. Context: stats (CourseStats), activity (charts.ActivityChart),
-   verdict_bars (list of charts.Bar). #}
+{# Statistics of one course. Context: stats (CourseStats), heatmap (charts.Heatmap), weekly
+   (charts.WeeklyChart), verdict_bars (list of charts.Bar). #}
+{% macro share(part, whole) -%}
+<span class="share"><svg class="meter meter--thin" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="meter__solved" x="0" y="0" width="{{ (part * 100 / (whole or 1))|round(2) }}" height="6"></rect></svg><span class="share__count">{{ part }}/{{ whole }}<span class="sr-only"> решено</span></span></span>
+{%- endmacro %}
 {% block title %}{{ W.NAV_STATS }}{% if stats.course %} — {{ stats.course.title }}{% endif %}{% endblock %}
 {% block content %}
 {% set course = stats.course %}
 {% set tiles = stats.tiles %}
 <header class="page-head">
   <h1>{{ W.NAV_STATS }}</h1>
-  {% if course %}<p class="lead">{{ course.title }}</p>{% endif %}
+  {% if course %}<p class="lead">{{ course.title }} · данные на {{ P.day(stats.today, stats.today) }}</p>{% endif %}
   {% if stats.courses|length > 1 %}
   <nav class="filters" aria-label="Курс">
     {% for choice in stats.courses %}
@@ -20,124 +23,196 @@
 
 {% if not course %}
 <div class="empty-state">
+  {{ m.cells_art('000000000') }}
   <p><strong>Курсов пока нет.</strong></p>
   <p class="muted">Статистика появится, когда будет импортирован курс и решена первая задача.</p>
 </div>
 {% elif not stats.attempted %}
 <div class="empty-state">
+  {{ m.cells_art('000000000') }}
   <p><strong>В этом курсе ещё не было попыток.</strong></p>
   <p class="muted">Решите первую задачу — здесь появятся дни занятий, вердикты, уроки и темы.</p>
-  <p><a class="button button--primary" href="/courses/{{ course.id }}">К курсу →</a></p>
+  <p><a class="button button--primary" href="/courses/{{ course.id }}">К курсу{{ m.icon('arrow') }}</a></p>
 </div>
 {% else %}
 
 {# -- Tiles ---------------------------------------------------------------------------- #}
-<section class="stats-section" aria-labelledby="stats-summary">
+<section aria-labelledby="stats-summary">
   <h2 id="stats-summary" class="sr-only">Коротко</h2>
   <ul class="stat-tiles">
-    <li class="stat-tile">
+    <li class="card stat-tile">
       <span class="stat-tile__label">Решено задач</span>
       <span class="stat-tile__value">{{ tiles.solved }} <span class="stat-tile__of">из {{ tiles.tasks }}</span></span>
       <span class="stat-tile__note">{{ P.percent(tiles.solved, tiles.tasks) }} курса</span>
     </li>
-    <li class="stat-tile">
+    <li class="card stat-tile">
       <span class="stat-tile__label">Закрыто уроков</span>
       <span class="stat-tile__value">{{ tiles.lessons_closed }} <span class="stat-tile__of">из {{ tiles.lessons }}</span></span>
       <span class="stat-tile__note">{{ W.LESSON_CLOSED_AT }}</span>
     </li>
-    <li class="stat-tile">
+    <li class="card stat-tile">
       <span class="stat-tile__label">С первой попытки</span>
       <span class="stat-tile__value">{{ P.percent(tiles.first_try, tiles.solved) }}</span>
       <span class="stat-tile__note">{{ tiles.first_try }} из {{ P.count(tiles.solved, 'решённой', 'решённых', 'решённых') }}</span>
     </li>
-    <li class="stat-tile">
+    <li class="card stat-tile">
       <span class="stat-tile__label">Дней занятий</span>
       <span class="stat-tile__value">{{ tiles.study_days }}</span>
-      <span class="stat-tile__note">{{ W.streak(tiles.streak) }}</span>
+      <span class="stat-tile__note">{{ W.streak(tiles.streak) }}<span class="cells stat-tile__week" aria-hidden="true">{% for day in heatmap.recent %}<span class="cell cell--tiny{% if day.level %} cell--l{{ day.level }}{% endif %}" title="{{ day.title }}"></span>{% endfor %}</span></span>
     </li>
-    <li class="stat-tile">
+    <li class="card stat-tile">
       <span class="stat-tile__label">К повторению сегодня</span>
       <span class="stat-tile__value">{{ tiles.review_due }}</span>
-      <span class="stat-tile__note"><a href="/review">{% if tiles.review_due %}Начать повторение →{% else %}Как устроено повторение →{% endif %}</a></span>
+      <span class="stat-tile__note"><a class="stat-tile__link" href="/review">{% if tiles.review_due %}Начать повторение{% else %}Как устроено повторение{% endif %}{{ m.icon('arrow', 'icon--small icon--bold') }}</a></span>
     </li>
   </ul>
 </section>
 
-{# -- Activity ------------------------------------------------------------------------- #}
-<section class="stats-section" aria-labelledby="stats-activity">
-  <h2 id="stats-activity" class="section-title">Активность за 12 недель</h2>
-  <p class="muted small">{% if activity.total %}{{ P.count(activity.total, 'попытка', 'попытки', 'попыток') }} за {{ P.count(activity.active_days, 'день', 'дня', 'дней') }}.{% else %}За 12 недель попыток не было.{% endif %} Столбик — один день.</p>
-  <ul class="chart-legend" aria-hidden="true">
-    <li><span class="chart-key chart-key--ok"></span>верно</li>
-    <li><span class="chart-key chart-key--other"></span>с ошибкой</li>
-  </ul>
-  <figure class="activity">
-    <div class="activity__plot">
-      <span class="activity__tick activity__tick--top" aria-hidden="true">{{ activity.top }}</span>
-      <svg class="activity__svg" viewBox="0 0 {{ activity.width }} {{ activity.height }}" preserveAspectRatio="none" role="img" aria-label="Попытки по дням за 12 недель: верные и с ошибкой. Таблица — ниже.">
-        <line class="chart-grid" x1="0" y1="0.5" x2="{{ activity.width }}" y2="0.5"></line>
-        {% for column in activity.columns %}
-        <g class="activity__day">
-          <title>{{ column.title }}</title>
-          <rect class="activity__hit" x="{{ column.x - 2 }}" y="0" width="10" height="{{ activity.height }}"></rect>
-          {% if column.ok %}<rect class="chart-bar chart-bar--ok" x="{{ column.x }}" y="{{ column.ok_y }}" width="6" height="{{ column.ok_height }}"></rect>{% endif %}
-          {% if column.other %}<rect class="chart-bar" x="{{ column.x }}" y="{{ column.other_y }}" width="6" height="{{ column.other_height }}"></rect>{% endif %}
-        </g>
-        {% endfor %}
-        <line class="chart-axis" x1="0" y1="{{ activity.height - 0.5 }}" x2="{{ activity.width }}" y2="{{ activity.height - 0.5 }}"></line>
-      </svg>
+<div class="stats-row stats-row--even">
+  {# -- Activity: a cell per day ------------------------------------------------------- #}
+  <section class="card stats-card stats-card--wide" aria-labelledby="stats-activity">
+    <header class="panel__head">
+      <h2 id="stats-activity" class="panel__title">Активность</h2>
+      <span class="panel__note">{% if heatmap.total %}{{ P.count(heatmap.total, 'попытка', 'попытки', 'попыток') }} за полгода{% else %}за полгода попыток не было{% endif %}</span>
+    </header>
+    <div class="heatmap__scroll">
+      <div class="heatmap">
+        <div class="heatmap__weekdays" aria-hidden="true"><span></span><span>Пн</span><span></span><span>Ср</span><span></span><span>Пт</span><span></span><span></span></div>
+        <div class="heatmap__weeks" role="img" aria-label="Попытки по дням за {{ heatmap.weeks|length }} недель: {{ P.count(heatmap.total, 'попытка', 'попытки', 'попыток') }}, {{ P.count(heatmap.active_days, 'день', 'дня', 'дней') }} занятий. Таблица — ниже.">
+          {% for week in heatmap.weeks %}
+          <div class="heatmap__week"><span class="heatmap__month">{{ week.month }}</span>{% for day in week.days %}<span class="cell cell--big{% if day.level %} cell--l{{ day.level }}{% endif %}" title="{{ day.title }}"></span>{% endfor %}</div>
+          {% endfor %}
+        </div>
+      </div>
     </div>
-    <ol class="activity__weeks" aria-hidden="true">
-      {% for week in activity.weeks %}<li>{{ week }}</li>{% endfor %}
-    </ol>
-    <figcaption class="sr-only">Попытки по дням; подробности — в таблице ниже.</figcaption>
-  </figure>
-  <details class="stats-table-toggle">
-    <summary>Таблица по дням</summary>
-    {% if activity.active_days %}
+    <div class="stats-card__foot">
+      <span>{{ P.count(heatmap.active_days, 'день', 'дня', 'дней') }} занятий · {{ W.streak(tiles.streak) }}</span>
+      <span class="cells-scale" aria-hidden="true">Меньше<span class="cell cell--small"></span><span class="cell cell--small cell--l1"></span><span class="cell cell--small cell--l2"></span><span class="cell cell--small cell--l3"></span><span class="cell cell--small cell--l4"></span>Больше</span>
+    </div>
+    <details class="stats-table-toggle">
+      <summary>Таблица по дням</summary>
+      {% if heatmap.active_days %}
+      <div class="table-wrap">
+        <table class="history stats-table">
+          <thead><tr><th scope="col">День</th><th scope="col" class="num">Верно</th><th scope="col" class="num">С ошибкой</th></tr></thead>
+          <tbody>
+            {% for day in stats.activity|reverse if day.ok or day.not_ok %}
+            <tr><th scope="row">{{ P.day(day.day, stats.today) }}</th><td class="num">{{ day.ok }}</td><td class="num">{{ day.not_ok }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">Дни без попыток не показаны.</p>
+      {% else %}
+      <p class="muted">За полгода попыток не было.</p>
+      {% endif %}
+    </details>
+  </section>
+
+  {# -- Activity: a column per week ---------------------------------------------------- #}
+  <section class="card stats-card" aria-labelledby="stats-weeks">
+    <header class="panel__head">
+      <h2 id="stats-weeks" class="panel__title">По неделям</h2>
+      <ul class="chart-legend" aria-hidden="true">
+        <li><span class="swatch swatch--solved"></span>Верно</li>
+        <li><span class="swatch swatch--bad"></span>С ошибкой</li>
+      </ul>
+    </header>
+    <figure class="activity">
+      <div class="activity__axis" aria-hidden="true"><span>{{ weekly.top }}</span><span>{{ weekly.top // 2 }}</span><span>0</span></div>
+      <div class="activity__plot">
+        <svg class="activity__svg" viewBox="0 0 {{ weekly.width }} {{ weekly.height }}" preserveAspectRatio="none" role="img" aria-label="Попытки по неделям за {{ weekly.columns|length }} недель: верно — {{ weekly.ok }}, с ошибкой — {{ weekly.other }}.">
+          <line class="chart-grid" x1="0" y1="0" x2="{{ weekly.width }}" y2="0"></line>
+          <line class="chart-grid" x1="0" y1="{{ weekly.height / 2 }}" x2="{{ weekly.width }}" y2="{{ weekly.height / 2 }}"></line>
+          {% for column in weekly.columns %}
+          <g class="activity__week">
+            <title>{{ column.title }}</title>
+            <rect class="activity__hit" x="{{ column.x - 3 }}" y="0" width="10" height="{{ weekly.height }}"></rect>
+            {% if column.ok %}<rect class="chart-bar chart-bar--ok" x="{{ column.x }}" y="{{ column.ok_y }}" width="4" height="{{ column.ok_height }}"></rect>{% endif %}
+            {% if column.other %}<rect class="chart-bar" x="{{ column.x }}" y="{{ column.other_y }}" width="4" height="{{ column.other_height }}"></rect>{% endif %}
+          </g>
+          {% endfor %}
+          <line class="chart-axis" x1="0" y1="{{ weekly.height }}" x2="{{ weekly.width }}" y2="{{ weekly.height }}"></line>
+        </svg>
+        <ol class="activity__labels" aria-hidden="true">
+          {% for column in weekly.columns %}<li>{{ column.label }}</li>{% endfor %}
+        </ol>
+      </div>
+      <figcaption class="stats-card__foot">За {{ weekly.columns|length }} недель: верно — {{ weekly.ok }}, с ошибкой — {{ weekly.other }}</figcaption>
+    </figure>
+  </section>
+</div>
+
+<div class="stats-row">
+  {# -- Verdicts ----------------------------------------------------------------------- #}
+  <section class="card stats-card" aria-labelledby="stats-verdicts">
+    <header class="panel__head">
+      <h2 id="stats-verdicts" class="panel__title">Вердикты</h2>
+      <span class="panel__note">все проверки и ответы, ошибки компиляции тоже</span>
+    </header>
+    <ul class="verdict-bars">
+      {% for bar in verdict_bars %}
+      <li class="verdict-bars__row">
+        <span class="verdict-bars__name">{{ W.verdict(bar.verdict).title }}</span>
+        <span class="verdict-bars__value">{{ bar.count }} <span class="verdict-bars__share">· {{ P.percent(bar.count, bar.total) }}</span></span>
+        <svg class="meter meter--thin verdict-bars__svg" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="{% if bar.verdict == 'OK' %}meter__solved{% elif bar.verdict == 'IE' %}meter__neutral{% else %}meter__bad{% endif %}" x="0" y="0" width="{{ bar.length }}" height="6"></rect></svg>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {# -- Topics ------------------------------------------------------------------------- #}
+  {% if stats.topics %}
+  <section class="card stats-card stats-card--wide" aria-labelledby="stats-topics">
+    <header class="panel__head">
+      <h2 id="stats-topics" class="panel__title">Темы</h2>
+      <span class="panel__note">сверху — те, что даются труднее</span>
+    </header>
     <div class="table-wrap">
       <table class="history stats-table">
-        <thead><tr><th scope="col">День</th><th scope="col" class="num">Верно</th><th scope="col" class="num">С ошибкой</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Тема</th>
+            <th scope="col">Решено</th>
+            <th scope="col" class="num">С первой</th>
+            <th scope="col">Ступень</th>
+            <th scope="col">Повторение</th>
+            <th scope="col" class="num">Шагов назад</th>
+          </tr>
+        </thead>
         <tbody>
-          {% for day in stats.activity|reverse if day.ok or day.not_ok %}
-          <tr><th scope="row">{{ P.day(day.day, stats.today) }}</th><td class="num">{{ day.ok }}</td><td class="num">{{ day.not_ok }}</td></tr>
+          {% for topic in stats.topics %}
+          <tr>
+            <th scope="row"><code>{{ topic.concept }}</code></th>
+            <td>{{ share(topic.solved, topic.total) }}</td>
+            <td class="num">{{ P.percent(topic.first_try, topic.solved) }}</td>
+            <td>{% if topic.box is not none %}{{ m.stage_cells(topic.box, short=true) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if topic.due_on is none %}<span class="muted">не в расписании</span>{% elif topic.due_on <= stats.today %}<a class="stats-due" href="/review">сегодня</a>{% else %}<span class="muted">{{ P.day(topic.due_on, stats.today) }}</span>{% endif %}</td>
+            <td class="num{% if topic.lapses %} stats-lapses{% else %} muted{% endif %}">{{ topic.lapses }}</td>
+          </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <p class="muted small">Дни без попыток не показаны.</p>
-    {% else %}
-    <p class="muted">За 12 недель попыток не было.</p>
-    {% endif %}
-  </details>
-</section>
-
-{# -- Verdicts ------------------------------------------------------------------------- #}
-<section class="stats-section" aria-labelledby="stats-verdicts">
-  <h2 id="stats-verdicts" class="section-title">Вердикты</h2>
-  <p class="muted small">Все проверки и ответы за всё время, ошибки компиляции тоже.</p>
-  <ul class="verdict-bars">
-    {% for bar in verdict_bars %}
-    <li class="verdict-bars__row">
-      <span class="verdict-bars__name">{{ m.verdict_badge(bar.verdict, small=true) }} {{ W.verdict(bar.verdict).title }}</span>
-      <svg class="verdict-bars__svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="chart-bar{% if bar.verdict == 'OK' %} chart-bar--ok{% endif %}" x="0" y="0" width="{{ bar.length }}" height="10"></rect></svg>
-      <span class="verdict-bars__value"><strong>{{ bar.count }}</strong> <span class="muted">{{ P.percent(bar.count, bar.total) }}</span></span>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
+  </section>
+  {% endif %}
+</div>
 
 {# -- Lessons -------------------------------------------------------------------------- #}
-<section class="stats-section" aria-labelledby="stats-lessons">
-  <h2 id="stats-lessons" class="section-title">Уроки</h2>
+{% set current = stats.lessons|selectattr('total')|rejectattr('closed')|first|default(none) %}
+<section class="card stats-card stats-card--full" aria-labelledby="stats-lessons">
+  <header class="panel__head">
+    <h2 id="stats-lessons" class="panel__title">Уроки</h2>
+    <a class="panel__note" href="/courses/{{ course.id }}">К курсу</a>
+  </header>
   <div class="table-wrap">
     <table class="history stats-table">
       <thead>
         <tr>
           <th scope="col">Урок</th>
-          <th scope="col" class="num">Решено</th>
-          <th scope="col">Закрыт</th>
-          <th scope="col" class="num">С первой попытки</th>
+          <th scope="col">Решено</th>
+          <th scope="col">Статус</th>
+          <th scope="col" class="num">С первой</th>
           <th scope="col" class="num">Попыток до решения</th>
           <th scope="col" class="num">Подсказок</th>
           <th scope="col" class="num">Подсмотрено решений</th>
@@ -147,9 +222,9 @@
       <tbody>
         {% for lesson in stats.lessons %}
         <tr>
-          <th scope="row"><a href="/courses/{{ course.id }}#lesson-{{ lesson.id }}">{{ lesson.number }}. {{ lesson.title }}</a></th>
-          <td class="num">{{ lesson.solved }} из {{ lesson.total }}</td>
-          <td>{% if lesson.closed %}<span class="stats-yes">✓ закрыт</span>{% elif lesson.total %}<span class="muted">нет</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <th scope="row"><a href="/courses/{{ course.id }}#lesson-{{ lesson.id }}"><span class="stats-table__number">{{ lesson.number }}.</span> {{ lesson.title }}</a></th>
+          <td>{{ share(lesson.solved, lesson.total) }}</td>
+          <td>{% if lesson.closed %}<span class="stats-yes">{{ m.icon('check', 'icon--small icon--bold') }}Закрыт</span>{% elif current and lesson.id == current.id %}<span class="stats-current">Текущий</span>{% elif lesson.total and not lesson.solved %}<span class="muted">Не начат</span>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="num">{{ P.percent(lesson.first_try, lesson.solved) }}</td>
           <td class="num">{% if lesson.attempts_to_solve is not none %}{{ P.decimal(lesson.attempts_to_solve) }}{% else %}—{% endif %}</td>
           <td class="num">{{ lesson.hints }}</td>
@@ -160,88 +235,60 @@
       </tbody>
     </table>
   </div>
-  <p class="muted small">«Попыток до решения» — в среднем по решённым задачам, вместе с верной. «Подсмотрено решений» — в скольких задачах вы открыли эталонное решение раньше, чем решили задачу сами. «Как далось» — ваши оценки задач.</p>
+  <p class="muted small stats-card__note">«Попыток до решения» — в среднем по решённым задачам, вместе с верной. «Подсмотрено решений» — в скольких задачах вы открыли эталонное решение раньше, чем решили задачу сами. «Как далось» — ваши оценки задач.</p>
 </section>
 
-{# -- Topics --------------------------------------------------------------------------- #}
-{% if stats.topics %}
-<section class="stats-section" aria-labelledby="stats-topics">
-  <h2 id="stats-topics" class="section-title">Темы</h2>
-  <p class="muted small">Сверху — те, что даются труднее: больше шагов назад на повторении, реже решено с первой попытки.</p>
-  <div class="table-wrap">
-    <table class="history stats-table">
-      <thead>
-        <tr>
-          <th scope="col">Тема</th>
-          <th scope="col" class="num">Решено</th>
-          <th scope="col" class="num">С первой попытки</th>
-          <th scope="col" class="num">Ступень</th>
-          <th scope="col">Повторение</th>
-          <th scope="col" class="num">Шагов назад</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for topic in stats.topics %}
-        <tr>
-          <th scope="row"><code>{{ topic.concept }}</code></th>
-          <td class="num">{{ topic.solved }} из {{ topic.total }}</td>
-          <td class="num">{{ P.percent(topic.first_try, topic.solved) }}</td>
-          <td class="num">{% if topic.box is not none %}{{ topic.box }} из 5{% else %}—{% endif %}</td>
-          <td>{% if topic.due_on is none %}<span class="muted">не в расписании</span>{% elif topic.due_on <= stats.today %}<a href="/review">сегодня</a>{% else %}{{ P.day(topic.due_on, stats.today) }}{% endif %}</td>
-          <td class="num">{{ topic.lapses }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+<div class="stats-row">
+  {# -- Task types --------------------------------------------------------------------- #}
+  <section class="card stats-card" aria-labelledby="stats-types">
+    <header class="panel__head">
+      <h2 id="stats-types" class="panel__title">Типы задач</h2>
+    </header>
+    <div class="table-wrap">
+      <table class="history stats-table">
+        <thead>
+          <tr><th scope="col">Тип</th><th scope="col">Решено</th><th scope="col" class="num">С первой</th></tr>
+        </thead>
+        <tbody>
+          {% for item in stats.types %}
+          <tr>
+            <th scope="row">{{ W.TASK_TYPES.get(item.type, item.type) }}</th>
+            <td>{{ share(item.solved, item.total) }}</td>
+            <td class="num">{{ P.percent(item.first_try, item.solved) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-{# -- Task types ----------------------------------------------------------------------- #}
-<section class="stats-section" aria-labelledby="stats-types">
-  <h2 id="stats-types" class="section-title">Типы задач</h2>
-  <div class="table-wrap">
-    <table class="history stats-table">
-      <thead>
-        <tr><th scope="col">Тип</th><th scope="col" class="num">Решено</th><th scope="col" class="num">С первой попытки</th></tr>
-      </thead>
-      <tbody>
-        {% for item in stats.types %}
-        <tr>
-          <th scope="row">{{ m.type_badge(item.type) }}</th>
-          <td class="num">{{ item.solved }} из {{ item.total }}</td>
-          <td class="num">{{ P.percent(item.first_try, item.solved) }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
-{# -- Latest attempts ------------------------------------------------------------------ #}
-<section class="stats-section" aria-labelledby="stats-recent">
-  <h2 id="stats-recent" class="section-title">Последние попытки</h2>
-  {% if stats.recent %}
-  <div class="table-wrap">
-    <table class="history stats-table">
-      <thead>
-        <tr><th scope="col">Когда</th><th scope="col">Задача</th><th scope="col">Результат</th></tr>
-      </thead>
-      <tbody>
-        {% for item in stats.recent %}
-        <tr>
-          <td>{{ m.moment(item.created_at) }}</td>
-          <td><a href="/submissions/{{ item.submission_id }}">{{ item.task_title }}</a> <span class="muted">· {% if item.kind == 'answer' %}ответ{% else %}попытка{% endif %} №{{ item.attempt }}</span></td>
-          <td>{{ m.verdict_badge(item.verdict, small=true) }} {{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p class="muted">Пока только ошибки компиляции — они попытками не считаются.</p>
-  {% endif %}
-</section>
+  {# -- Latest attempts ---------------------------------------------------------------- #}
+  <section class="card stats-card stats-card--wide" aria-labelledby="stats-recent">
+    <header class="panel__head">
+      <h2 id="stats-recent" class="panel__title">Последние попытки</h2>
+    </header>
+    {% if stats.recent %}
+    <div class="table-wrap">
+      <table class="history stats-table">
+        <thead>
+          <tr><th scope="col">Когда</th><th scope="col">Задача</th><th scope="col">Результат</th></tr>
+        </thead>
+        <tbody>
+          {% for item in stats.recent %}
+          <tr>
+            <td class="muted">{{ m.moment(item.created_at) }}</td>
+            <td><a href="/submissions/{{ item.submission_id }}">{{ item.task_title }}</a> <span class="muted">· {% if item.kind == 'answer' %}ответ{% else %}попытка{% endif %} №{{ item.attempt }}</span></td>
+            <td><span class="verdict-name">{{ m.verdict_badge(item.verdict, small=true) }}{{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">Пока только ошибки компиляции — они попытками не считаются.</p>
+    {% endif %}
+  </section>
+</div>
 {% endif %}
 
 <p class="muted small stats-note">{{ W.STATS_NOTE }}</p>

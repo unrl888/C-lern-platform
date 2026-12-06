@@ -106,6 +106,22 @@ MONTHS: Final = (
 )
 
 
+MONTHS_SHORT: Final = (
+    "янв",
+    "фев",
+    "мар",
+    "апр",
+    "май",
+    "июн",
+    "июл",
+    "авг",
+    "сен",
+    "окт",
+    "ноя",
+    "дек",
+)
+
+
 def timestamp(moment: datetime) -> str:
     """A server-side rendering in UTC; the page script shows it in the user's time zone."""
     utc = moment.astimezone(UTC)

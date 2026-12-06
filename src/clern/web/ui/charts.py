@@ -1,10 +1,11 @@
-"""Geometry of the statistics charts, drawn by the templates as inline SVG.
+"""What the statistics and review pages draw: the activity heatmap, the columns of the
+weekly chart, the verdict bars, the review calendar.
 
-Only geometry lives here (positions and sizes in viewBox units); colours come from classes
-in `static/css/app.css`, so a chart follows the light and dark themes, and the page needs
-neither inline styles nor scripts. The SVG stretches to the width of its box
-(`preserveAspectRatio="none"`), which is why text is never drawn inside it: labels are
-HTML around the chart.
+Only numbers live here (levels of shade, positions and sizes in viewBox units); colours
+come from classes in `static/css/app.css`, so a chart follows the light and dark themes,
+and the page needs neither inline styles nor scripts. An SVG stretches to the width of its
+box (`preserveAspectRatio="none"`), which is why text is never drawn inside one: labels
+are HTML around the chart.
 """
 
 from collections.abc import Sequence
@@ -16,42 +17,7 @@ from clern.services.review import DueDay
 from clern.services.stats import ActivityDay, VerdictCount
 from clern.web.ui import present, wording
 
-SLOT: Final = 10
-"""Width of one day in the activity chart, in viewBox units."""
-BAR: Final = 6
-"""Width of a day's column; the rest of the slot is air."""
-HEIGHT: Final = 100
-"""Height of the activity chart's plot, in viewBox units."""
-GAP: Final = 1.5
-"""Between the two parts of a column: the surface shows through."""
 WEEK: Final = 7
-
-
-@dataclass(frozen=True)
-class Column:
-    day: date
-    x: float
-    ok_y: float
-    ok_height: float
-    other_y: float
-    other_height: float
-    ok: int
-    other: int
-    title: str
-    """What the column says, for its tooltip."""
-
-
-@dataclass(frozen=True)
-class ActivityChart:
-    width: int
-    height: int
-    top: int
-    """The value at the top of the plot: a round number at or above the busiest day."""
-    columns: list[Column]
-    weeks: list[str]
-    """A label for each week of the chart: the day it starts on."""
-    total: int
-    active_days: int
 
 
 def level(value: int, bounds: Sequence[int]) -> int:
@@ -66,55 +32,193 @@ def monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def _title(label: str, ok: int, other: int) -> str:
+    if not ok and not other:
+        return f"{label}: попыток нет"
+    return f"{label}: верно — {ok}, с ошибкой — {other}"
+
+
+# --------------------------------------------------------------------------------------
+# Activity: a cell per day
+# --------------------------------------------------------------------------------------
+
+HEATMAP_WEEKS: Final = 26
+"""The heatmap shows this many weeks, the current one last."""
+ATTEMPT_SHADES: Final = (3, 5, 7)
+"""Attempts on a day: 1-2, 3-4, 5-6, 7 and more."""
+RECENT_DAYS: Final = 7
+
+
+@dataclass(frozen=True)
+class HeatDay:
+    day: date
+    attempts: int
+    level: int
+    """0-4: the cell's shade."""
+    title: str
+    """What the cell says, for its tooltip."""
+
+
+@dataclass(frozen=True)
+class HeatWeek:
+    month: str
+    """The short name of the month that begins in this week (of the first week's month for
+    the first one), else empty."""
+    days: list[HeatDay]
+    """Monday first; the current week stops at today."""
+
+
+@dataclass(frozen=True)
+class Heatmap:
+    weeks: list[HeatWeek]
+    recent: list[HeatDay]
+    """The last `RECENT_DAYS` days, today last."""
+    total: int
+    active_days: int
+
+
+def _heat_day(day: ActivityDay, today: date) -> HeatDay:
+    attempts = day.ok + day.not_ok
+    return HeatDay(
+        day=day.day,
+        attempts=attempts,
+        level=level(attempts, ATTEMPT_SHADES),
+        title=_title(present.day(day.day, today), day.ok, day.not_ok),
+    )
+
+
+def heatmap(days: Sequence[ActivityDay], today: date) -> Heatmap:
+    """The last `HEATMAP_WEEKS` weeks of `days` as columns of cells, Monday on top. Days
+    before the first of those Mondays are left out; the totals count what is shown."""
+    first = monday(today) - timedelta(weeks=HEATMAP_WEEKS - 1)
+    shown = [_heat_day(day, today) for day in days if first <= day.day <= today]
+    by_week: dict[date, list[HeatDay]] = {}
+    for item in shown:
+        by_week.setdefault(monday(item.day), []).append(item)
+    weeks: list[HeatWeek] = []
+    for chunk in by_week.values():
+        starts = [item.day for item in chunk if item.day.day == 1]
+        named = starts[0] if starts else chunk[0].day if not weeks else None
+        weeks.append(
+            HeatWeek(month=present.MONTHS_SHORT[named.month - 1] if named else "", days=chunk)
+        )
+    # A month that begins in the second week would print over the first week's label.
+    if len(weeks) > 1 and weeks[1].month:
+        weeks[0] = HeatWeek(month="", days=weeks[0].days)
+    return Heatmap(
+        weeks=weeks,
+        recent=shown[-RECENT_DAYS:],
+        total=sum(item.attempts for item in shown),
+        active_days=sum(bool(item.attempts) for item in shown),
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Activity: a column per week
+# --------------------------------------------------------------------------------------
+
+CHART_WEEKS: Final = 12
+"""The weekly chart shows this many weeks, the current one last."""
+SLOT: Final = 10
+"""Width of one week in the chart, in viewBox units."""
+BAR: Final = 4
+"""Width of a week's column; the rest of the slot is air."""
+HEIGHT: Final = 100
+"""Height of the chart's plot, in viewBox units."""
+GAP: Final = 1.5
+"""Between the two parts of a column: the surface shows through."""
+
+
+@dataclass(frozen=True)
+class Column:
+    start: date
+    """The week's Monday."""
+    x: float
+    ok_y: float
+    ok_height: float
+    other_y: float
+    other_height: float
+    ok: int
+    other: int
+    title: str
+    """What the column says, for its tooltip."""
+    label: str
+    """The week's first day, under every other column; else empty."""
+
+
+@dataclass(frozen=True)
+class WeeklyChart:
+    width: int
+    height: int
+    top: int
+    """The value at the top of the plot: a round even number at or above the busiest week."""
+    columns: list[Column]
+    ok: int
+    other: int
+
+
 def nice_top(value: int) -> int:
-    """The smallest of 1, 2, 4, 5, 10, 20, 40, 50, 100, ... at or above `value`."""
+    """The smallest of 2, 4, 10, 20, 40, 100, ... at or above `value`: half of it, the
+    line across the middle of the plot, is a whole number."""
     scale = 1
     while True:
-        for step in (1, 2, 4, 5):
+        for step in (2, 4, 10):
             if step * scale >= value:
                 return step * scale
         scale *= 10
 
 
-def _title(day: ActivityDay, today: date) -> str:
-    label = present.day(day.day, today)
-    if not day.ok and not day.not_ok:
-        return f"{label}: попыток нет"
-    return f"{label}: верно — {day.ok}, с ошибкой — {day.not_ok}"
-
-
-def activity_chart(days: Sequence[ActivityDay], today: date) -> ActivityChart:
-    """Columns per study day: `OK` attempts at the bottom, the others on top of them."""
-    top = nice_top(max((day.ok + day.not_ok for day in days), default=0) or 1)
+def weekly_chart(days: Sequence[ActivityDay], today: date) -> WeeklyChart:
+    """Columns per week for the last `CHART_WEEKS` weeks: `OK` attempts at the bottom, the
+    others on top of them."""
+    first = monday(today) - timedelta(weeks=CHART_WEEKS - 1)
+    ok = [0] * CHART_WEEKS
+    other = [0] * CHART_WEEKS
+    for day in days:
+        if first <= day.day <= today:
+            index = (day.day - first).days // WEEK
+            ok[index] += day.ok
+            other[index] += day.not_ok
+    top = nice_top(max(a + b for a, b in zip(ok, other, strict=True)))
     unit = HEIGHT / top
     columns = []
-    for index, day in enumerate(days):
-        ok_height = day.ok * unit
-        other_height = day.not_ok * unit
-        gap = GAP if day.ok and day.not_ok else 0.0
+    for index in range(CHART_WEEKS):
+        start = first + timedelta(weeks=index)
+        end = min(start + timedelta(days=WEEK - 1), today)
+        ok_height = ok[index] * unit
+        other_height = other[index] * unit
+        gap = GAP if ok[index] and other[index] else 0.0
         columns.append(
             Column(
-                day=day.day,
+                start=start,
                 x=index * SLOT + (SLOT - BAR) / 2,
                 ok_y=HEIGHT - ok_height,
                 ok_height=ok_height,
                 other_y=HEIGHT - ok_height - other_height,
                 other_height=max(other_height - gap, 0.0),
-                ok=day.ok,
-                other=day.not_ok,
-                title=_title(day, today),
+                ok=ok[index],
+                other=other[index],
+                title=_title(
+                    f"{present.day(start, today)} – {present.day(end, today)}",
+                    ok[index],
+                    other[index],
+                ),
+                label=present.short_day(start) if (CHART_WEEKS - 1 - index) % 2 == 0 else "",
             )
         )
-    weeks = [present.short_day(day.day) for day in days[::WEEK]]
-    return ActivityChart(
-        width=len(days) * SLOT,
+    return WeeklyChart(
+        width=CHART_WEEKS * SLOT,
         height=HEIGHT,
         top=top,
         columns=columns,
-        weeks=weeks,
-        total=sum(day.ok + day.not_ok for day in days),
-        active_days=sum(bool(day.ok or day.not_ok) for day in days),
+        ok=sum(ok),
+        other=sum(other),
     )
+
+
+# --------------------------------------------------------------------------------------
+# Verdicts
+# --------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)

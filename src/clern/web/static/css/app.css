@@ -3453,100 +3453,221 @@ th.num:last-child {
 }
 
 /* -- Statistics --------------------------------------------------------------------- */
-/* Charts are inline SVG stretched to their box; geometry comes from the page, colours from
-   here: the accent for amounts, the OK colour for OK. Text stays in HTML around them. */
-
-.stats-section {
-  margin-bottom: var(--space-6);
-}
-
-.stats-section > .section-title {
-  margin-bottom: var(--space-1);
-}
 
 .stat-tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
 }
 
 .stat-tile {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  min-width: 0;
+  padding: var(--space-4) 1.125rem;
 }
 
 .stat-tile__label {
-  font-size: 0.85rem;
   color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .stat-tile__value {
-  font-size: 1.75rem;
-  font-weight: 650;
+  margin-top: var(--space-1);
+  font-size: 1.875rem;
   line-height: 1.2;
-  color: var(--fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-tile__of {
-  font-size: 1rem;
-  font-weight: 450;
   color: var(--muted);
+  font-size: 1rem;
+  font-weight: 400;
 }
 
 .stat-tile__note {
-  font-size: 0.85rem;
-  color: var(--fg-soft);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  margin-top: 0.125rem;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
-.chart-legend {
-  list-style: none;
-  margin: var(--space-2) 0;
-  padding: 0;
+.stat-tile__week {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.stat-tile__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Cards of the page stand in rows and wrap under each other when the row gets narrow. */
+.stats-row {
   display: flex;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--space-4);
-  font-size: 0.85rem;
-  color: var(--fg-soft);
+  margin-bottom: var(--space-4);
+}
+
+.stats-row--even {
+  align-items: stretch;
+}
+
+.stats-card {
+  flex: 1 1 26rem;
+  min-width: 0;
+  padding: 1.125rem 1.375rem var(--space-4);
+}
+
+.stats-card--wide {
+  flex: 1.4 1 36rem;
+}
+
+.stats-card--full {
+  margin-bottom: var(--space-4);
+}
+
+.stats-card .panel__head {
+  align-items: center;
+  margin-bottom: 0.875rem;
+}
+
+.stats-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: 0.875rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.stats-card__note {
+  margin: var(--space-3) 0 0;
+}
+
+/* A cell per day, a column per week, Monday on top. Where the weeks do not fit, the box
+   scrolls and starts at its right end, on the current week: a reversed row overflows to
+   the left. */
+.heatmap__scroll {
+  display: flex;
+  flex-direction: row-reverse;
+  overflow-x: auto;
+}
+
+.heatmap {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.heatmap__weekdays,
+.heatmap__week {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heatmap__weekdays {
+  padding-right: 2px;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 16px;
+}
+
+.heatmap__weekdays span {
+  height: 16px;
+}
+
+.heatmap__weekdays span:first-child,
+.heatmap__month {
+  height: 18px;
+}
+
+.heatmap__weeks {
+  display: flex;
+  gap: 4px;
+}
+
+.heatmap__month {
+  width: 16px;
+  overflow: visible;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.heatmap .cell:hover {
+  outline: 1px solid var(--muted);
+  outline-offset: 1px;
+}
+
+.stats-table-toggle {
+  margin-top: var(--space-3);
+  font-size: 0.8125rem;
+}
+
+.stats-table-toggle > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stats-table-toggle > summary:hover {
+  color: var(--fg);
+}
+
+.stats-table-toggle[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.stats-table-toggle .table-wrap {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+/* A column per week: correct attempts at the bottom, the rest on top. */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) 0.875rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
 .chart-legend li {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.chart-key {
-  display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.chart-key--ok {
-  background: var(--ok);
+  gap: 0.375rem;
 }
 
 .chart-bar {
-  fill: var(--accent);
+  fill: var(--bad-fill);
 }
 
 .chart-bar--ok {
-  fill: var(--ok);
+  fill: var(--ok-fill);
 }
 
 .chart-grid,
 .chart-axis {
-  stroke: var(--border);
+  stroke: var(--line);
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
@@ -3556,145 +3677,189 @@ th.num:last-child {
 }
 
 .activity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-2);
   margin: 0;
 }
 
+.activity__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 9.375rem;
+  min-width: 1.25rem;
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 1;
+  text-align: right;
+}
+
 .activity__plot {
-  position: relative;
-  padding-left: 2rem;
+  min-width: 0;
 }
 
 .activity__svg {
   display: block;
   width: 100%;
-  height: 9rem;
-}
-
-.activity__tick {
-  position: absolute;
-  left: 0;
-  top: -0.6em;
-  font-size: 0.75rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  height: 9.375rem;
+  overflow: visible;
 }
 
 .activity__hit {
   fill: transparent;
 }
 
-.activity__day:hover .activity__hit {
-  fill: var(--surface-3);
+.activity__week:hover .activity__hit {
+  fill: var(--hover);
 }
 
-.activity__weeks {
+.activity__labels {
+  display: flex;
   list-style: none;
-  margin: var(--space-1) 0 0 2rem;
+  margin: 0.375rem 0 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  font-size: 0.75rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
 }
 
-.activity__weeks li {
-  padding-left: 3px;
-  border-left: 1px solid var(--border);
+.activity__labels li {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
   white-space: nowrap;
 }
 
-.stats-table-toggle {
-  margin-top: var(--space-3);
-}
-
-.stats-table-toggle > summary {
-  cursor: pointer;
-  color: var(--fg-soft);
-  font-size: 0.9rem;
-}
-
-.stats-table-toggle[open] > summary {
-  margin-bottom: var(--space-2);
+.activity .stats-card__foot {
+  grid-column: 1 / -1;
 }
 
 .verdict-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6875rem;
   list-style: none;
-  margin: var(--space-3) 0 0;
+  margin: 0;
   padding: 0;
-  display: grid;
-  gap: var(--space-2);
 }
 
 .verdict-bars__row {
   display: grid;
-  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) 6.5rem;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.verdict-bars__svg {
-  display: block;
-  width: 100%;
-  height: 0.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.8125rem;
 }
 
 .verdict-bars__value {
-  text-align: right;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-table.stats-table tbody th {
-  font-weight: 450;
-  min-width: 9rem;
+.verdict-bars__share {
+  color: var(--muted);
 }
 
-table.stats-table thead th {
-  white-space: normal;
-  vertical-align: bottom;
+.verdict-bars__svg {
+  grid-column: 1 / -1;
+}
+
+/* How much of something is solved: a bar and the count. */
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 7rem;
+  max-width: 11rem;
+}
+
+.share__count {
+  flex: none;
+  min-width: 2.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 table.stats-table th,
 table.stats-table td {
-  padding-inline: var(--space-2);
+  white-space: nowrap;
 }
 
-.stats-yes,
+table.stats-table tbody th {
+  font-weight: 400;
+  white-space: normal;
+}
+
+table.stats-table tbody th code {
+  white-space: nowrap;
+}
+
+table.stats-table tbody th a {
+  color: var(--fg);
+}
+
+.stats-table__number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-yes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ok);
+}
+
+.stats-current {
+  color: var(--accent);
+}
+
+.stats-due {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.stats-due:hover {
+  color: var(--warn);
+}
+
+.stats-lapses {
+  color: var(--warn);
+}
+
 .stats-felt {
   white-space: nowrap;
 }
 
-.stats-yes {
-  color: var(--ok);
-}
-
 .stats-note {
-  margin-top: var(--space-6);
+  margin: var(--space-4) 0 0;
 }
 
 /* -- Small screens ------------------------------------------------------------------ */
 
 @media (max-width: 40rem) {
   h1 {
-    font-size: 1.45rem;
+    font-size: 1.375rem;
+  }
+
+  .wrap {
+    padding-inline: var(--space-4);
   }
 
   .task__statement,
-  .task__work,
-  .panel {
+  .task__work.card,
+  .panel,
+  .course-hero,
+  .review-hero,
+  .stats-card {
     padding: var(--space-4);
   }
 
-  .task-nav__position {
-    display: none;
-  }
-
-  .task-nav__link {
-    max-width: 48%;
-  }
-
-  .kbd-hint {
+  .task-nav__position,
+  .kbd-hint,
+  .editor-card__draft,
+  .review-item__last {
     display: none;
   }
 
@@ -3703,17 +3868,12 @@ table.stats-table td {
     gap: var(--space-2);
   }
 
-  .activity__weeks li:nth-child(even) {
-    visibility: hidden;
+  .review-hero__count {
+    font-size: 1.5rem;
   }
 
-  .verdict-bars__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .verdict-bars__svg {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .ladder__pause {
+    font-size: 0.75rem;
   }
 }
+

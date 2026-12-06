@@ -38,8 +38,8 @@ from clern.services.errors import NotFound
 from clern.services.progress import lesson_closed
 from clern.services.review import ATTEMPT_KINDS, read_queue
 
-ACTIVITY_DAYS: Final = 12 * 7
-"""The activity chart covers this many study days, today included."""
+ACTIVITY_DAYS: Final = 26 * 7
+"""The activity charts cover this many study days, today included."""
 RECENT_ATTEMPTS: Final = 15
 """Judged attempts listed under "latest"."""
 

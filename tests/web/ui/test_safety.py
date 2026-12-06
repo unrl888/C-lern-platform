@@ -472,7 +472,7 @@ async def test_security_headers_and_no_inline_code(
     everything = "".join(response.text for _, response in responses)
     markers = (
         *("review-list", "review-notice", "review-line--promoted", "site-nav__count"),
-        *("activity__svg", "verdict-bars__svg", "stat-tile"),
+        *("review-calendar", "heatmap__week", "activity__svg", "verdict-bars__svg", "stat-tile"),
     )
     for marker in markers:
         assert marker in everything, marker

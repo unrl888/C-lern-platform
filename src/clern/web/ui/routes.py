@@ -512,7 +512,8 @@ async def stats_page(
     stats = await services.course_stats(session, chosen, zone=settings.zone)
     context = {
         "stats": stats,
-        "activity": charts.activity_chart(stats.activity, stats.today),
+        "heatmap": charts.heatmap(stats.activity, stats.today),
+        "weekly": charts.weekly_chart(stats.activity, stats.today),
         "verdict_bars": charts.verdict_bars(stats.verdicts),
     }
     return await page(request, session, "stats.html", context)

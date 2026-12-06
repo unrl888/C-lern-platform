@@ -102,7 +102,7 @@ def test_solving_skips_compile_errors() -> None:
 # --------------------------------------------------------------------------------------
 
 
-def test_activity_covers_twelve_weeks_by_study_day() -> None:
+def test_activity_covers_half_a_year_by_study_day() -> None:
     first = TODAY - timedelta(days=ACTIVITY_DAYS - 1)
     berlin = datetime(2026, 12, 5, 3, 30, tzinfo=BERLIN)  # still the 4th
     days = build_activity(
@@ -120,7 +120,7 @@ def test_activity_covers_twelve_weeks_by_study_day() -> None:
         TODAY,
         BERLIN,
     )
-    assert len(days) == ACTIVITY_DAYS == 84
+    assert len(days) == ACTIVITY_DAYS == 182
     assert (days[0].day, days[-1].day) == (first, TODAY)
     assert days[-1] == ActivityDay(day=TODAY, ok=2, not_ok=1)
     assert days[-2] == ActivityDay(day=TODAY - timedelta(days=1), ok=0, not_ok=1)
@@ -130,7 +130,7 @@ def test_activity_covers_twelve_weeks_by_study_day() -> None:
 
 def test_no_activity_is_a_row_of_empty_days() -> None:
     days = build_activity([], TODAY, BERLIN)
-    assert len(days) == 84
+    assert len(days) == ACTIVITY_DAYS
     assert all(day.ok == day.not_ok == 0 for day in days)
 
 

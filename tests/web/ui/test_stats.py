@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -12,7 +14,9 @@ from sqlalchemy import select
 
 from clern.db import models as db
 from clern.judge.verdicts import Verdict
+from clern.services.days import study_day
 from clern.web.ui import wording as W
+from clern.web.ui.present import day as day_label
 
 from ...services.support import (
     BINARY,
@@ -79,9 +83,10 @@ async def test_a_course_with_attempts(
     assert sections(found) == [
         "stats-summary",
         "stats-activity",
+        "stats-weeks",
         "stats-verdicts",
-        "stats-lessons",
         "stats-topics",
+        "stats-lessons",
         "stats-types",
         "stats-recent",
     ]
@@ -89,18 +94,32 @@ async def test_a_course_with_attempts(
     assert "Решено задач 3 из 12" in text
     assert "С первой попытки 67 %" in text  # the choice and the code; not the short answer
     assert "Дней занятий 1 1 день подряд" in text
-    # The activity chart, with its table.
+    # Activity: a cell per day for half a year, with its table; today's cell says what
+    # happened (in the tile's row of the last days too).
+    assert len(found.find("div", class_="heatmap__week")) == 26
+    today = study_day(datetime.now(UTC), ZoneInfo(midday_zone()))
+    title = f"{day_label(today, today)}: верно — 3, с ошибкой — 1"
+    cells = found.find("span", class_="cell--l2", title=title)
+    assert len(cells) == 2
+    assert found.find("details", class_="stats-table-toggle")
+    assert "4 попытки за полгода" in text
+    assert "1 день занятий" in text
+    # And a column per week for twelve weeks.
     (svg,) = found.find("svg", class_="activity__svg")
     assert svg.attrs["role"] == "img"
-    assert svg.attrs["viewbox"] == "0 0 840 100"  # the parser lowercases names
-    assert len(found.find("g", class_="activity__day")) == 84
-    assert len(found.find("rect", class_="chart-bar--ok")) == 2  # today (OK) and the OK bar
-    assert found.find("details", class_="stats-table-toggle")
-    assert "4 попытки за 1 день" in text
+    assert svg.attrs["viewbox"] == "0 0 120 100"  # the parser lowercases names
+    assert len(found.find("g", class_="activity__week")) == 12
+    assert len(found.find("rect", class_="chart-bar--ok")) == 1  # this week
+    assert len(found.find("rect", class_="chart-bar")) == 2  # with the part for errors
+    assert "За 12 недель: верно — 3, с ошибкой — 1" in text
     # Verdicts, named as elsewhere.
     for code in ("OK", "WA", "CE"):
         assert W.verdict(code).title in text
-    assert "3 60 %" in text  # OK: 3 of 5
+    assert "3 · 60 %" in text  # OK: 3 of 5
+    assert len(found.find("svg", class_="verdict-bars__svg")) == 3
+    # Lessons: the first is the one to go on with, the second has nothing solved.
+    assert "Текущий" in text
+    assert "Не начат" in text
     # Topics: labels in code.
     assert found.find("code")
     assert "recursion" in text
