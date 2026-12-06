@@ -4,10 +4,31 @@ from datetime import date, timedelta
 
 import pytest
 
+from clern.services.review import DueDay
 from clern.services.stats import ActivityDay, VerdictCount
-from clern.web.ui.charts import BAR, GAP, HEIGHT, SLOT, activity_chart, nice_top, verdict_bars
+from clern.web.ui.charts import (
+    BAR,
+    CALENDAR_WEEKS,
+    GAP,
+    HEIGHT,
+    SLOT,
+    activity_chart,
+    level,
+    nice_top,
+    review_calendar,
+    verdict_bars,
+)
 
-TODAY = date(2026, 12, 5)
+TODAY = date(2026, 12, 5)  # a Saturday
+NBSP = "\N{NO-BREAK SPACE}"
+
+
+@pytest.mark.parametrize(
+    ("value", "shade"),
+    [(-1, 0), (0, 0), (1, 1), (2, 1), (3, 2), (4, 2), (5, 3), (6, 3), (7, 4), (40, 4)],
+)
+def test_level(value: int, shade: int) -> None:
+    assert level(value, (3, 5, 7)) == shade
 
 
 @pytest.mark.parametrize(
@@ -60,3 +81,38 @@ def test_verdict_bars() -> None:
         ("OK", 3, 9, 50.0),
     ]
     assert verdict_bars([]) == []
+
+
+# --------------------------------------------------------------------------------------
+# The review calendar
+# --------------------------------------------------------------------------------------
+
+
+def test_review_calendar() -> None:
+    upcoming = [
+        DueDay(day=TODAY + timedelta(days=1), topics=2),
+        DueDay(day=TODAY + timedelta(days=4), topics=5),
+        DueDay(day=TODAY + timedelta(days=60), topics=1),  # beyond the calendar
+    ]
+    cells = review_calendar(TODAY, 3, upcoming)
+    assert len(cells) == CALENDAR_WEEKS * 7 == 28
+    assert (cells[0].day, cells[-1].day) == (date(2026, 11, 30), date(2026, 12, 27))
+    # Monday to Friday of this week are behind.
+    assert [cell.past for cell in cells[:6]] == [True] * 5 + [False]
+    assert all((cell.topics, cell.level) == (0, 0) for cell in cells[:5])
+    assert cells[0].title == f"30{NBSP}ноября"
+    now, tomorrow = cells[5], cells[6]
+    assert (now.today, now.topics, now.level) == (True, 3, 3)
+    assert now.title == f"Сегодня, 5{NBSP}декабря: 3{NBSP}темы"
+    assert (tomorrow.today, tomorrow.topics, tomorrow.level) == (False, 2, 2)
+    assert tomorrow.title == f"6{NBSP}декабря: 2{NBSP}темы"
+    assert (cells[9].topics, cells[9].level) == (5, 4)
+    assert cells[7].title == f"7{NBSP}декабря: повторять нечего"
+    assert sum(cell.topics for cell in cells) == 10
+    assert [cell.today for cell in cells].count(True) == 1
+
+
+def test_review_calendar_with_nothing_scheduled() -> None:
+    cells = review_calendar(TODAY, 0, [])
+    assert all(cell.topics == 0 and cell.level == 0 for cell in cells)
+    assert cells[5].title == f"Сегодня, 5{NBSP}декабря: повторять нечего"

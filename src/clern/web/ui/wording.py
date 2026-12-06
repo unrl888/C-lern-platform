@@ -121,6 +121,12 @@ MASTERY_NOTE: Final = (
 NAV_REVIEW: Final = "Повторение"
 NAV_STATS: Final = "Статистика"
 
+REVIEW_LEAD: Final = (
+    "Решённые темы возвращаются через 1, 3, 7, 16 и 35 дней — так они не забываются."
+)
+
+WEEKDAYS: Final = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
 REVIEW_NOTICE: Final = (
     "Это повторение. Решите задачу заново, не открывая прошлые решения и подсказки:"
     " засчитывается только первая попытка."
@@ -155,6 +161,15 @@ def in_days(days: int) -> str:
     if days <= 1:
         return "завтра"
     return f"через {count(days, 'день', 'дня', 'дней')}"
+
+
+def days_ago(days: int) -> str:
+    """`сегодня`, `вчера`, `3 дня назад`."""
+    if days <= 0:
+        return "сегодня"
+    if days == 1:
+        return "вчера"
+    return f"{count(days, 'день', 'дня', 'дней')} назад"
 
 
 def review_upcoming(tomorrow: int, week: int) -> str:

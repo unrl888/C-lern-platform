@@ -9,7 +9,8 @@ losing an update or deadlocking. Nothing in the schedule is backfilled from atte
 before it existed.
 """
 
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, Final
 
@@ -52,6 +53,16 @@ class ReviewItem(_Model):
     lesson_title: str
     topics: int
     """How many due concepts the task covers."""
+    stage: int
+    """The lowest box among those concepts: the step of the ladder the task is asked at."""
+    last_attempt_on: date | None
+    """The study day of the task's latest judged attempt."""
+
+
+class DueDay(_Model):
+    day: date
+    topics: int
+    """Concepts that fall due on the day."""
 
 
 class ReviewQueue(_Model):
@@ -74,6 +85,8 @@ class ReviewQueue(_Model):
     """Concepts that fall due in the next `UPCOMING_DAYS` days, tomorrow included."""
     scheduled: int
     """Concepts in the schedule."""
+    upcoming: list[DueDay]
+    """Every study day after today with a concept due, in order."""
 
 
 class TaskReview(_Model):
@@ -299,7 +312,16 @@ async def _candidates(session: AsyncSession, course_ids: set[int]) -> list[Candi
     ]
 
 
-async def _items(session: AsyncSession, planned: Sequence[leitner.Planned]) -> list[ReviewItem]:
+async def _items(
+    session: AsyncSession,
+    planned: Sequence[leitner.Planned],
+    *,
+    boxes: Mapping[tuple[int, str], int],
+    attempted: Mapping[int, datetime | None],
+    zone: Zone,
+) -> list[ReviewItem]:
+    """The planned tasks as the queue shows them. `boxes` holds the box of every due
+    concept by course and label, `attempted` the latest judged attempt of every candidate."""
     if not planned:
         return []
     ids = [item.task_id for item in planned]
@@ -326,6 +348,7 @@ async def _items(session: AsyncSession, planned: Sequence[leitner.Planned]) -> l
     items = []
     for entry in planned:
         task, lesson, course = found[entry.task_id]
+        last = attempted.get(task.id)
         items.append(
             ReviewItem(
                 task_id=task.id,
@@ -338,6 +361,8 @@ async def _items(session: AsyncSession, planned: Sequence[leitner.Planned]) -> l
                 lesson_number=numbers.get(lesson.id, 0),
                 lesson_title=lesson.title,
                 topics=len(entry.concepts),
+                stage=min(boxes[course.id, concept] for concept in entry.concepts),
+                last_attempt_on=study_day(last, zone) if last is not None else None,
             )
         )
     return items
@@ -354,13 +379,21 @@ async def read_queue(session: AsyncSession, *, zone: Zone) -> ReviewQueue:
         if row.due_on <= today
     ]
     plan = leitner.Plan()
+    candidates: list[Candidate] = []
     if due:
         candidates = await _candidates(session, {item.course_id for item in due})
         plan = leitner.plan_queue(due, candidates, now)
     later = sorted(row.due_on for row in rows if row.due_on > today)
+    items = await _items(
+        session,
+        plan.items,
+        boxes={(item.course_id, item.concept): item.box for item in due},
+        attempted={item.task_id: item.last_attempt_at for item in candidates},
+        zone=zone,
+    )
     return ReviewQueue(
         today=today,
-        items=await _items(session, plan.items),
+        items=items,
         due=len(due),
         waiting=len(plan.waiting),
         available_at=plan.available_at,
@@ -368,6 +401,7 @@ async def read_queue(session: AsyncSession, *, zone: Zone) -> ReviewQueue:
         tomorrow=sum(day == today + timedelta(days=1) for day in later),
         week=sum(day <= today + timedelta(days=UPCOMING_DAYS) for day in later),
         scheduled=len(rows),
+        upcoming=[DueDay(day=day, topics=topics) for day, topics in Counter(later).items()],
     )
 
 

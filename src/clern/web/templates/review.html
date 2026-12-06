@@ -1,55 +1,116 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{# Today's review queue. Context: queue (ReviewQueue). #}
+{# Review: today's queue, the weeks ahead, the rules. Context: queue (ReviewQueue),
+   calendar (list of charts.CalendarDay), ladder (pairs: a box and the days until the
+   next review from it). #}
 {% block title %}{{ W.NAV_REVIEW }}{% endblock %}
 {% block content %}
 {% set items = queue.items %}
 {% set several_courses = (items|map(attribute='course_id')|unique|list|length) > 1 %}
 <header class="page-head">
   <h1>{{ W.NAV_REVIEW }}</h1>
-  {% if items %}
-  <p class="lead">Сегодня к повторению {{ P.count(items|length, 'задача', 'задачи', 'задач') }}. Вы их уже решали — решите заново и проверьте, что темы не забылись.</p>
-  <p class="review-start"><a class="button button--primary" href="/tasks/{{ items[0].task_id }}?from=review">Начать повторение →</a></p>
-  {% endif %}
+  <p class="lead">{{ W.REVIEW_LEAD }}</p>
 </header>
 
 {% if items %}
-<ol class="task-list review-list">
-  {% for item in items %}
-  <li class="task-row">
-    <a class="task-row__link" href="/tasks/{{ item.task_id }}?from=review">
-      <span class="task-row__number">{{ loop.index }}</span>
-      <span class="task-row__title">{{ item.title }}</span>
-    </a>
-    <span class="task-row__meta">
-      <span class="muted review-list__lesson">{% if several_courses %}{{ item.course_title }} · {% endif %}Урок {{ item.lesson_number }}. {{ item.lesson_title }}</span>
-      {{ m.type_badge(item.type) }}
-      {{ m.difficulty(item.difficulty) }}
-    </span>
-  </li>
-  {% endfor %}
-</ol>
-{% else %}
-<div class="empty-state review-empty">
-  {% if not queue.scheduled %}
-  <p><strong>Повторять пока нечего.</strong></p>
-  <p class="muted">Темы попадают сюда, когда вы решаете задачи: решённая сегодня задача приведёт свои темы на повторение завтра.</p>
-  {% elif queue.waiting %}
-  <p><strong>На сегодня ещё есть темы, но задачи по ним вы решали только что.</strong></p>
-  <p class="muted">Попытка сейчас не засчиталась бы как повторение.{% if queue.available_at %} Загляните после {{ m.moment(queue.available_at) }}.{% endif %}</p>
-  {% else %}
-  <p><strong>На сегодня всё повторено.</strong></p>
-  {% if queue.next_due_on %}<p class="muted">Следующее повторение — {{ W.in_days((queue.next_due_on - queue.today).days) }}, {{ P.day(queue.next_due_on, queue.today) }}.</p>{% endif %}
-  {% endif %}
-</div>
+<section class="card review-hero" aria-label="Сегодня">
+  <div class="review-hero__text">
+    <p class="eyebrow">Сегодня, {{ P.day(queue.today, queue.today) }}</p>
+    <p class="review-hero__count">{{ P.count(items|length, 'задача', 'задачи', 'задач') }} <span class="review-hero__topics">по {{ P.count(items|sum(attribute='topics'), 'теме', 'темам', 'темам') }}</span></p>
+    <p class="review-upcoming">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>
+  </div>
+  <div class="review-hero__start">
+    <a class="button button--primary button--big" href="/tasks/{{ items[0].task_id }}?from=review">{{ m.icon('play', 'icon--solid') }}Начать повторение</a>
+    <span class="review-hero__note">Прошлые попытки и разбор во время повторения скрыты</span>
+  </div>
+</section>
 {% endif %}
 
-{% if queue.scheduled %}<p class="review-upcoming muted">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>{% endif %}
+<div class="review-columns">
+  {% if items %}
+  <section class="card review-queue" aria-labelledby="review-queue-title">
+    <header class="panel__head">
+      <h2 id="review-queue-title" class="panel__title">Очередь на сегодня</h2>
+      <span class="panel__note">сначала темы, что ждут дольше</span>
+    </header>
+    <ol class="review-list">
+      {% for item in items %}
+      <li>
+        <a class="review-item" href="/tasks/{{ item.task_id }}?from=review">
+          <span class="review-item__number">{{ loop.index }}</span>
+          <span class="review-item__name">
+            <span class="review-item__title">{{ item.title }}</span>
+            <span class="review-item__lesson">{% if several_courses %}{{ item.course_title }} · {% endif %}Урок {{ item.lesson_number }}. {{ item.lesson_title }} · {{ W.TASK_TYPES.get(item.type, item.type) }}</span>
+          </span>
+          {{ m.stage_cells(item.stage, ladder|length) }}
+          <span class="review-item__last">{% if item.last_attempt_on %}решалась {{ W.days_ago((queue.today - item.last_attempt_on).days) }}{% endif %}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% else %}
+  <div class="empty-state review-empty">
+    {% if not queue.scheduled %}
+    {{ m.cells_art('000000000') }}
+    <p><strong>Повторять пока нечего.</strong></p>
+    <p class="muted">Темы попадают сюда, когда вы решаете задачи: решённая сегодня задача приведёт свои темы на повторение завтра.</p>
+    <p><a href="/">К курсам</a></p>
+    {% elif queue.waiting %}
+    {{ m.cells_art('000020001') }}
+    <p><strong>На сегодня ещё есть темы, но задачи по ним вы решали только что.</strong></p>
+    <p class="muted">Попытка сейчас не засчиталась бы как повторение.{% if queue.available_at %} Загляните после {{ m.moment(queue.available_at) }}.{% endif %}</p>
+    <p class="review-upcoming">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>
+    {% else %}
+    {{ m.cells_art('434343434') }}
+    <p><strong>На сегодня всё повторено.</strong></p>
+    {% if queue.next_due_on %}<p class="muted">Следующее повторение — {{ W.in_days((queue.next_due_on - queue.today).days) }}, {{ P.day(queue.next_due_on, queue.today) }}.</p>{% endif %}
+    <p class="review-upcoming">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>
+    <p><a href="/stats">Посмотреть статистику</a></p>
+    {% endif %}
+  </div>
+  {% endif %}
 
-<details class="panel review-rules">
-  <summary class="review-rules__summary">Как устроено повторение</summary>
-  <ul class="review-rules__list">
-    {% for rule in W.REVIEW_RULES %}<li>{{ rule }}</li>{% endfor %}
-  </ul>
+  {% if queue.scheduled %}
+  <section class="card review-calendar" aria-labelledby="review-calendar-title">
+    <header class="panel__head">
+      <h2 id="review-calendar-title" class="panel__title">Ближайшие недели</h2>
+      <span class="panel__note">сколько тем вернётся в каждый день</span>
+    </header>
+    <div class="review-calendar__scroll">
+      <div class="review-calendar__grid">
+        <div class="review-calendar__weekdays" aria-hidden="true">{% for name in W.WEEKDAYS %}<span>{{ name }}</span>{% endfor %}</div>
+        <ol class="review-calendar__days" aria-label="Повторения по дням">
+          {% for cell in calendar %}
+          <li class="day{% if cell.past %} day--past{% else %} day--l{{ cell.level }}{% endif %}{% if cell.today %} day--today{% endif %}" title="{{ cell.title }}"{% if cell.today %} aria-current="date"{% endif %}>
+            <span class="day__number" aria-hidden="true">{{ cell.day.day }}</span>
+            {% if cell.topics %}<span class="day__count" aria-hidden="true">{{ cell.topics }}</span>{% endif %}
+            <span class="sr-only">{{ cell.title }}{% if cell.past %}, прошло{% endif %}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+    <p class="cells-scale" aria-hidden="true">Меньше<span class="cell cell--small"></span><span class="cell cell--small cell--l1"></span><span class="cell cell--small cell--l2"></span><span class="cell cell--small cell--l3"></span><span class="cell cell--small cell--l4"></span>Больше тем</p>
+  </section>
+  {% endif %}
+</div>
+
+<details class="card review-rules" id="rules"{% if not items %} open{% endif %}>
+  <summary class="review-rules__summary">{{ m.icon('info') }}Как устроено повторение{{ m.icon('down', 'review-rules__chevron') }}</summary>
+  <div class="review-rules__body">
+    <ol class="ladder" aria-label="Ступени и паузы">
+      {% for box, days in ladder %}
+      <li class="ladder__step">
+        <span class="ladder__mark" aria-hidden="true"><span class="cell cell--s{{ box }}"></span><span class="ladder__line"></span></span>
+        <span class="ladder__pause">{% if loop.first %}через {% endif %}{{ P.count(days, 'день', 'дня', 'дней') }}</span>
+        <span class="ladder__name">ступень {{ box }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <ul class="review-rules__list">
+      {% for rule in W.REVIEW_RULES %}<li>{{ rule }}</li>{% endfor %}
+    </ul>
+  </div>
 </details>
 {% endblock %}

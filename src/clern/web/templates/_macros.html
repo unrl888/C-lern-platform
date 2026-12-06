@@ -53,6 +53,12 @@
 <svg class="cells-art" viewBox="0 0 44 44" aria-hidden="true">{% for level in levels %}<rect class="fill-{{ level }}" x="{{ (loop.index0 % 3) * 16 }}" y="{{ (loop.index0 // 3) * 16 }}" width="12" height="12" rx="3"/>{% endfor %}</svg>
 {%- endmacro %}
 
+{# A topic's step of the review ladder: `box` cells of `boxes` filled, each a shade up.
+   `short` leaves the word out, for a column that is headed with it. #}
+{% macro stage_cells(box, boxes=5, short=false) -%}
+<span class="stage"><span class="cells" aria-hidden="true">{% for i in range(1, boxes + 1) %}<span class="cell cell--small{% if i <= box %} cell--s{{ i }}{% endif %}"></span>{% endfor %}</span><span>{% if not short %}ступень {% endif %}{{ box }} из {{ boxes }}</span></span>
+{%- endmacro %}
+
 {% macro verdict_icon(code) -%}
 {{ icon('check' if code == 'OK' else 'alert' if code == 'IE' else 'clock' if not code else 'x') }}
 {%- endmacro %}

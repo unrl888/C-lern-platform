@@ -47,6 +47,7 @@ from clern.services.listen import CompletionWatcher
 from clern.services.progress import MASTERY_PERCENT
 from clern.services.results import ReviewNote, SubmissionSummary, SubmissionView
 from clern.services.review import (
+    DueDay,
     ReviewItem,
     ReviewQueue,
     TaskReview,
@@ -64,6 +65,7 @@ __all__ = [
     "CourseOutline",
     "CourseStats",
     "CourseSummary",
+    "DueDay",
     "EventKind",
     "HintsView",
     "InputTooLarge",

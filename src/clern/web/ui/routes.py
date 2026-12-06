@@ -48,6 +48,7 @@ from clern.services import (
     SubmissionView,
     TaskSummary,
     TaskView,
+    leitner,
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
 from clern.web.ui import charts, wording
@@ -479,7 +480,12 @@ async def submission_page(request: Request, session: SessionDep, submission_id: 
 @router.get("/review")
 async def review_page(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
     queue = await services.review_queue(session, zone=settings.zone)
-    return await page(request, session, "review.html", {"queue": queue}, queue=queue)
+    context = {
+        "queue": queue,
+        "calendar": charts.review_calendar(queue.today, queue.due, queue.upcoming),
+        "ladder": sorted(leitner.INTERVALS.items()),
+    }
+    return await page(request, session, "review.html", context, queue=queue)
 
 
 @router.get("/review/next")

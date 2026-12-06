@@ -9,11 +9,12 @@ HTML around the chart.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Final
 
+from clern.services.review import DueDay
 from clern.services.stats import ActivityDay, VerdictCount
-from clern.web.ui import present
+from clern.web.ui import present, wording
 
 SLOT: Final = 10
 """Width of one day in the activity chart, in viewBox units."""
@@ -51,6 +52,18 @@ class ActivityChart:
     """A label for each week of the chart: the day it starts on."""
     total: int
     active_days: int
+
+
+def level(value: int, bounds: Sequence[int]) -> int:
+    """Which shade a cell gets: 0 for nothing, then one more for each of `bounds` (the
+    smallest value of shades 2, 3, ...) that `value` reaches."""
+    if value <= 0:
+        return 0
+    return 1 + sum(value >= bound for bound in bounds)
+
+
+def monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
 
 
 def nice_top(value: int) -> int:
@@ -125,3 +138,54 @@ def verdict_bars(verdicts: Sequence[VerdictCount]) -> list[Bar]:
         )
         for item in verdicts
     ]
+
+
+# --------------------------------------------------------------------------------------
+# The review calendar
+# --------------------------------------------------------------------------------------
+
+CALENDAR_WEEKS: Final = 4
+"""The review calendar shows this many weeks, the current one first."""
+TOPIC_SHADES: Final = (2, 3, 5)
+"""Topics due on a day: 1, 2, 3-4, 5 and more."""
+
+
+@dataclass(frozen=True)
+class CalendarDay:
+    day: date
+    topics: int
+    """Concepts due on the day; today's count takes the overdue ones in."""
+    level: int
+    """0-4: the cell's shade."""
+    past: bool
+    today: bool
+    title: str
+
+
+def review_calendar(today: date, due: int, upcoming: Sequence[DueDay]) -> list[CalendarDay]:
+    """The weeks ahead, Monday first, as cells: how many topics come back on each day.
+    Days of the current week before `today` are there to keep the weekdays in columns."""
+    later = {item.day: item.topics for item in upcoming}
+    first = monday(today)
+    cells = []
+    for offset in range(CALENDAR_WEEKS * WEEK):
+        day = first + timedelta(days=offset)
+        topics = due if day == today else later.get(day, 0)
+        label = present.day(day, today)
+        if day < today:
+            topics, title = 0, label
+        elif topics:
+            title = f"{label}: {wording.topics(topics)}"
+        else:
+            title = f"{label}: повторять нечего"
+        cells.append(
+            CalendarDay(
+                day=day,
+                topics=topics,
+                level=level(topics, TOPIC_SHADES),
+                past=day < today,
+                today=day == today,
+                title=f"Сегодня, {title}" if day == today else title,
+            )
+        )
+    return cells

@@ -768,6 +768,7 @@ async def test_review_queue(
         "tomorrow",
         "week",
         "scheduled",
+        "upcoming",
     }
     empty = await client.get("/api/review")
     assert empty.status_code == 200
@@ -797,7 +798,10 @@ async def test_review_queue(
         "lesson_number": 3,
         "lesson_title": item["lesson_title"],
         "topics": 1,
+        "stage": 2,
+        "last_attempt_on": item["last_attempt_on"],
     }
+    assert date.fromisoformat(item["last_attempt_on"]) <= date.fromisoformat(found["today"])
     # Concept labels stay out of the queue.
     assert "recursion" not in (await client.get("/api/review")).text
 

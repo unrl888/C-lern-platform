@@ -98,9 +98,13 @@ async def test_the_review_page_with_nothing_scheduled(client: httpx.AsyncClient)
     assert not found.find(class_="site-nav__count")
     assert "Повторять пока нечего" in found.text
     assert not found.find(class_="review-upcoming")
-    assert found.find("details", class_="review-rules")
+    assert not found.find("li", class_="day")  # no calendar without a schedule
+    (rules,) = found.find("details", class_="review-rules")
+    assert "open" in rules.attrs  # nothing else to read here yet
     for rule in W.REVIEW_RULES:
         assert rule in found.text
+    assert plain("через 1 день ступень 1 3 дня ступень 2") in found.text
+    assert plain("35 дней ступень 5") in found.text
     assert await location(client, "/review/next") == "/review"
 
 
@@ -114,10 +118,21 @@ async def test_the_review_queue(
     # Solved today: their topics come back tomorrow.
     found = await page(client, "/review")
     assert "На сегодня всё повторено" in found.text
+    assert not found.find("a", class_="review-item")
     tomorrow = today() + timedelta(days=1)
     assert plain(f"Следующее повторение — завтра, {day_label(tomorrow, today())}.") in found.text
     assert plain(W.review_upcoming(2, 2)) in found.text
     assert not found.find(class_="site-nav__count")
+    # The calendar: four weeks from this Monday, today marked, tomorrow's topics counted.
+    cells = found.find("li", class_="day")
+    assert len(cells) == 28
+    assert len(found.find("li", class_="day--past")) == today().weekday()
+    (now,) = found.find("li", class_="day--today")
+    assert now.attrs["aria-current"] == "date"
+    assert now.attrs["title"] == f"Сегодня, {day_label(today(), today())}: повторять нечего"
+    after = cells[cells.index(now) + 1]
+    assert after.attrs["title"] == f"{day_label(tomorrow, today())}: {W.topics(2)}"
+    assert "day--l2" in after.attrs["class"]
 
     # Due today, but attempted just now: a new attempt would not count yet.
     await schedule_concepts(session_factory, seeded.course_id, 2, today(), "output", "recursion")
@@ -133,12 +148,17 @@ async def test_the_review_queue(
     for task_id in (fmt, rsum):
         await move_back(session_factory, task_id)
     found = await page(client, "/review")
-    links = [e.attrs["href"] for e in found.find("a", class_="task-row__link")]
+    links = [e.attrs["href"] for e in found.find("a", class_="review-item")]
     assert links == [f"/tasks/{fmt}?from=review", f"/tasks/{rsum}?from=review"]
     assert found.find("a", class_="button--primary", href=f"/tasks/{fmt}?from=review")
-    assert "Сегодня к повторению 2 задачи" in found.text
+    assert plain(f"Сегодня, {day_label(today(), today())} 2 задачи по 2 темам") in found.text
     assert "Урок 1." in found.text
     assert "Урок 3." in found.text
+    # Each on its step of the ladder, with the day it was last attempted.
+    assert found.text.count("ступень 2 из 5") == 2
+    assert found.text.count("решалась сегодня") == 2
+    (now,) = found.find("li", class_="day--today")
+    assert now.attrs["title"] == f"Сегодня, {day_label(today(), today())}: {W.topics(2)}"
     assert "output" not in found.text
     assert "recursion" not in found.text
     assert found.find(class_="site-nav__count")
@@ -156,7 +176,7 @@ async def test_the_review_queue(
     # Reviewed: one left; past it, back to the review page.
     await post_form(client, f"/tasks/{fmt}/answer", {"option": "0"})
     found = await page(client, "/review")
-    assert [e.attrs["href"] for e in found.find("a", class_="task-row__link")] == [
+    assert [e.attrs["href"] for e in found.find("a", class_="review-item")] == [
         f"/tasks/{rsum}?from=review"
     ]
     assert await location(client, f"/review/next?after={rsum}") == "/review"

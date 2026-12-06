@@ -495,6 +495,7 @@ async def test_an_empty_schedule(session_factory: Factory, seeded: Seeded) -> No
         "tomorrow": 0,
         "week": 0,
         "scheduled": 0,
+        "upcoming": [],
     }
 
 
@@ -521,6 +522,10 @@ async def test_the_queue(session_factory: Factory, seeded: Seeded) -> None:
     # recursion: binary. input: waiting, average was attempted two hours ago.
     assert [item.task_id for item in found.items] == [seeded[SUM_AND_MAX], seeded[BINARY]]
     assert [item.topics for item in found.items] == [2, 1]
+    # The step a task is asked at is the lowest among its due topics: loops is in box 2,
+    # accumulators in box 1.
+    assert [item.stage for item in found.items] == [1, 1]
+    assert [item.last_attempt_on for item in found.items] == [day(-2), day(-4)]
     first = found.items[0]
     assert (first.title, first.type, first.lesson_number, first.course_id) == (
         "Сумма и максимум за один проход",
@@ -533,6 +538,11 @@ async def test_the_queue(session_factory: Factory, seeded: Seeded) -> None:
     expected = datetime.now(UTC) + timedelta(hours=4)
     assert abs((found.available_at - expected).total_seconds()) < 60
     assert (found.next_due_on, found.tomorrow, found.week) == (day(1), 1, 2)
+    assert [(due.day, due.topics) for due in found.upcoming] == [
+        (day(1), 1),
+        (day(7), 1),
+        (day(30), 1),
+    ]
 
     # An archived task is not offered; nor is a task of an archived lesson.
     async with session_factory() as session, session.begin():
