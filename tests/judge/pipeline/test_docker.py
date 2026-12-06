@@ -400,7 +400,11 @@ async def test_the_fixtures_match_live_runs(docker_judge: SandboxJudge) -> None:
         then = sanitizer_finding(saved, ["solution.c"])
         assert (now is None) == (then is None), live.id
         if now is not None and then is not None:
-            assert (now.kind, now.line, now.function) == (then.kind, then.line, then.function)
+            assert (now.kind, now.function) == (then.kind, then.function), live.id
+            # The stack runs out wherever its last page happens to end: on entering the
+            # function or on the call inside it. Which of the two differs from run to run.
+            if now.kind is not SanitizerKind.STACK_OVERFLOW:
+                assert now.line == then.line, live.id
 
 
 # --------------------------------------------------------------------------------------
