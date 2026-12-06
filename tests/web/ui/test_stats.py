@@ -48,7 +48,7 @@ async def test_nothing_attempted(client: httpx.AsyncClient, seeded: Seeded) -> N
     assert "В этом курсе ещё не было попыток" in found.text
     assert found.find("a", href=f"/courses/{seeded.course_id}")
     assert sections(found) == []
-    assert not found.find("svg")
+    assert not found.find("svg", class_="activity__svg")
     assert not found.find("nav", class_="filters")  # one course: nothing to switch
 
 

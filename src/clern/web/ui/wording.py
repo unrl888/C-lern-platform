@@ -68,6 +68,9 @@ TASK_STATUSES: Final = {
     "solved": "Решена",
 }
 
+FIRST_TRY: Final = "с первой попытки"
+"""Beside the status of a task solved on its first judged attempt."""
+
 SUBMISSION_KINDS: Final = {
     "submit": "Проверка",
     "run": "Запуск",

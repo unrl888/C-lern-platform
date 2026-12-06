@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m %}
 {% block title %}Курсы{% endblock %}
 {% block content %}
 <header class="page-head">
@@ -14,13 +15,14 @@
       <progress max="{{ course.tasks or 1 }}" value="{{ course.solved }}" aria-label="Решено задач курса"></progress>
       <span>Решено {{ course.solved }} из {{ P.count(course.tasks, 'задачи', 'задач', 'задач') }} · {{ P.count(course.lessons, 'урок', 'урока', 'уроков') }}{% if course.tasks %}, закрыто {{ course.lessons_closed }}{% endif %}</span>
     </p>
-    {% if course.current_lesson_id is not none %}<p class="course-card__next"><a href="/courses/{{ course.id }}#lesson-{{ course.current_lesson_id }}">К текущему уроку →</a></p>{% endif %}
+    {% if course.current_lesson_id is not none %}<p class="course-card__next"><a class="button button--small" href="/courses/{{ course.id }}#lesson-{{ course.current_lesson_id }}">К текущему уроку{{ m.icon('arrow', 'icon--small') }}</a></p>{% endif %}
   </li>
   {% endfor %}
 </ul>
 {% else %}
 <div class="empty-state">
-  <p>Курсов пока нет.</p>
+  {{ m.cells_art('000000000') }}
+  <p><strong>Курсов пока нет.</strong></p>
   <p class="muted">Импортируйте курс командой <code>uv run python -m clern.content import &lt;каталог&gt;</code>, например <code>examples/demo</code>.</p>
 </div>
 {% endif %}

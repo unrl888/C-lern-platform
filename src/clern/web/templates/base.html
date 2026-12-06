@@ -14,16 +14,17 @@
 <script type="module" src="{{ static('js/app.js') }}"></script>
 </head>
 <body>
+{% import "_macros.html" as m %}
 <a class="skip-link" href="#main">Перейти к содержимому</a>
 <header class="site-header">
-  <div class="site-header__inner {% block header_width %}wrap{% endblock %}">
-    <a class="brand" href="/" aria-label="clern — на главную"><span class="brand__mark" aria-hidden="true">C</span>clern</a>
+  <div class="site-header__inner wrap">
+    <a class="brand" href="/" aria-label="clern — на главную">{{ m.logo() }}clern</a>
     {% block crumbs %}{% endblock %}
     {# review_due: tasks due for review today; error pages are rendered without it. #}
     {% set due = review_due if review_due is defined else 0 %}
     <nav class="site-nav" aria-label="Разделы">
-      <a class="site-nav__link" href="/review"{% if request.url.path == '/review' %} aria-current="page"{% endif %}>{{ W.NAV_REVIEW }}{% if due %} <span class="site-nav__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a>
-      <a class="site-nav__link" href="/stats"{% if request.url.path == '/stats' %} aria-current="page"{% endif %}>{{ W.NAV_STATS }}</a>
+      <a class="site-nav__link" href="/review"{% if request.url.path == '/review' %} aria-current="page"{% endif %}>{{ m.icon('repeat') }}{{ W.NAV_REVIEW }}{% if due %} <span class="site-nav__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a>
+      <a class="site-nav__link" href="/stats"{% if request.url.path == '/stats' %} aria-current="page"{% endif %}>{{ m.icon('chart') }}{{ W.NAV_STATS }}</a>
     </nav>
   </div>
 </header>
@@ -31,7 +32,7 @@
 {% block content %}{% endblock %}
 </main>
 <footer class="site-footer">
-  <div class="{{ self.header_width() }}">clern · практика по языку C</div>
+  <div class="wrap">clern · практика по языку C</div>
 </footer>
 </body>
 </html>

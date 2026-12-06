@@ -1,8 +1,11 @@
+{# Where the page is: the course, the lesson and, when `here` is given, the page itself.
+   Context: place (TaskPlace or none); here (a title) is optional. #}
 {% if place %}
 <nav class="crumbs" aria-label="Где вы">
   <ol class="crumbs__list">
     <li><a href="/courses/{{ place.course.id }}">{{ place.course.title }}</a></li>
-    {% if place.lesson %}<li><a href="/courses/{{ place.course.id }}#lesson-{{ place.lesson.id }}">{{ place.lesson_number }}. {{ place.lesson.title }}</a></li>{% endif %}
+    {% if place.lesson %}<li><a href="/courses/{{ place.course.id }}#lesson-{{ place.lesson.id }}">Урок {{ place.lesson_number }} · {{ place.lesson.title }}</a></li>{% endif %}
+    {% if here is defined and here %}<li aria-current="page">{{ here }}</li>{% endif %}
   </ol>
 </nav>
 {% endif %}
