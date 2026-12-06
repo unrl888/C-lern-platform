@@ -421,6 +421,20 @@ async def test_fill_submission(
     assert judge.calls[0].source == source
 
 
+@pytest.mark.parametrize("action", ["submit", "run"])
+async def test_a_form_without_the_source_is_not_an_empty_program(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory, action: str
+) -> None:
+    """A page opened before blanks became comments still sends `blank-N` fields. That is
+    refused with advice to reload, not judged as an empty program and counted as a try."""
+    stale = {"blank-1": "/ 3600", "blank-2": "% 3600 / 60", "blank-3": "% 60"}
+    response = await post_form(client, f"/tasks/{seeded[SECONDS]}/{action}", stale)
+    assert response.status_code == 422
+    assert W.INVALID_INPUT["wrong_input_shape"] in response.text
+    async with session_factory() as session:
+        assert (await session.scalars(select(db.Submission))).all() == []
+
+
 async def test_parsons_submission(
     client: httpx.AsyncClient,
     seeded: Seeded,

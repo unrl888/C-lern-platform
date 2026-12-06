@@ -263,7 +263,9 @@ def code_input(task: TaskView, form: Form, *, run: bool = False) -> CodeInput:
         except ValueError:
             raise FormError("malformed", 400) from None
     else:
-        fields["source"] = form.get("source") or ""
+        # An empty editor sends an empty field. A form with no such field is not an empty
+        # program but another page's form (one opened before an update): it is refused.
+        fields["source"] = form.get("source")
     try:
         return RunInput(**fields) if run else CodeInput(**fields)
     except ValidationError:
