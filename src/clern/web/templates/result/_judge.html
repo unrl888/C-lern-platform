@@ -8,14 +8,13 @@
   <div class="verdict-banner verdict-banner--{{ v|lower }}">
     {{ m.verdict_badge(v) }}
     <div class="verdict-banner__text">
-      <p class="verdict-banner__title">{{ words.title }}</p>
+      <p class="verdict-banner__head">
+        <span class="verdict-banner__title">{{ words.title }}</span>
+        <span class="result__meta">{% if report.tests %}{% if report.failed %}тест {{ report.failed.index + 1 }} из {{ report.tests|length }}{% else %}{{ P.count(report.tests|length, 'тест', 'теста', 'тестов') }}{% endif %} · {% endif %}попытка №{{ sub.attempt }} · {{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></span>
+      </p>
       <p class="verdict-banner__explanation">{{ words.explanation }}</p>
     </div>
   </div>
-  <p class="result__meta">
-    Попытка №{{ sub.attempt }} · {{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }}
-    · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a>
-  </p>
   {% include "result/_review.html" %}
 
   {% if report.failed and v not in ('OK', 'CE', 'RV') %}
@@ -80,7 +79,11 @@
 
   {% if report.tests %}
   <section class="result__section">
-    <h3 class="result__title">Тесты</h3>
+    <div class="result__head">
+      <h3 class="result__title">Тесты</h3>
+      {% set passed = report.tests|selectattr('verdict.value', 'equalto', 'OK')|list|length %}
+      <span class="result__tally">пройдено {{ passed }} из {{ report.tests|length }}<span class="cells cells--tight" aria-hidden="true">{% for test in report.tests %}<span class="cell cell--small cell--{{ 'ok' if test.verdict.value == 'OK' else 'bad' }}"></span>{% endfor %}</span></span>
+    </div>
     <div class="table-wrap">
       <table class="tests">
         <thead>

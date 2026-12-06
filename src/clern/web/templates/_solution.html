@@ -2,7 +2,7 @@
    SolutionView once revealed, else none), viewed_at (when it was first viewed, or none). #}
 {% import "_macros.html" as m %}
 <section id="solution" class="panel" aria-labelledby="solution-title"{% if solution %} tabindex="-1" data-focus-me{% endif %}>
-  <h2 id="solution-title" class="panel__title">Эталонное решение</h2>
+  <h2 id="solution-title" class="panel__title"><span class="panel__tile" aria-hidden="true">{{ m.icon('lock') }}</span>Эталонное решение</h2>
   {% if solution %}
   <p class="muted">Вы впервые открыли решение {{ m.moment(solution.first_viewed_at) }}. Попробуйте потом решить задачу сами, не подглядывая.</p>
   {{ m.code_listing(marked_code(solution.source, []), 'Эталонное решение') }}

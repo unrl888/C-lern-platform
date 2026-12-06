@@ -64,23 +64,22 @@ function theme(cm) {
   return cm.EditorView.theme({
     "&": {
       color: "var(--code-fg)",
-      backgroundColor: "var(--code-bg)",
-      fontSize: "0.9rem",
+      backgroundColor: "transparent",
+      fontSize: "0.8125rem",
     },
     "&.cm-focused": { outline: "none" },
-    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55" },
+    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.7" },
     ".cm-content, .cm-gutter": { minHeight: "22rem" },
     ".cm-content": { caretColor: "var(--fg)", padding: "0.5rem 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
     ".cm-gutters": {
-      backgroundColor: "var(--code-bg)",
+      backgroundColor: "transparent",
       color: "var(--code-gutter)",
       border: "none",
-      borderRight: "1px solid var(--border)",
     },
-    ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.6rem 0 0.8rem" },
-    ".cm-activeLine": { backgroundColor: "var(--surface-2)" },
-    ".cm-activeLineGutter": { backgroundColor: "var(--surface-2)", color: "var(--fg-soft)" },
+    ".cm-lineNumbers .cm-gutterElement": { padding: "0 1.1rem 0 1rem" },
+    ".cm-activeLine": { backgroundColor: "var(--hover)" },
+    ".cm-activeLineGutter": { backgroundColor: "var(--hover)", color: "var(--fg-soft)" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: "var(--selection)" },
     "&.cm-focused .cm-matchingBracket": {
@@ -143,6 +142,8 @@ export function mount(cm, textarea, submit) {
   const store = storage(textarea.dataset.storageKey);
   const status = form.querySelector("[data-editor-status]");
   const reset = form.querySelector("[data-reset-code]");
+  const draft = form.querySelector("[data-editor-draft]");
+  const position = form.querySelector("[data-editor-position]");
   const label = document.getElementById(textarea.id + "-label");
   const nonceMeta = document.querySelector('meta[name="clern-style-nonce"]');
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -160,6 +161,14 @@ export function mount(cm, textarea, submit) {
     if (text === starter) store.clear();
     else store.save(text);
     if (reset) reset.hidden = text === starter;
+    if (draft) draft.hidden = text === starter;
+  }
+
+  function showPosition(state) {
+    if (!position) return;
+    const head = state.selection.main.head;
+    const line = state.doc.lineAt(head);
+    position.textContent = `Стр ${line.number}, стлб ${head - line.from + 1} · `;
   }
 
   const extensions = [
@@ -196,6 +205,7 @@ export function mount(cm, textarea, submit) {
       "aria-describedby": status && status.id ? status.id : "",
     }),
     cm.EditorView.updateListener.of((update) => {
+      if (update.selectionSet || update.docChanged) showPosition(update.state);
       if (!update.docChanged) return;
       const text = update.state.doc.toString();
       textarea.value = text;
@@ -230,6 +240,8 @@ export function mount(cm, textarea, submit) {
       ? "Восстановлен ваш код, сохранённый в этом браузере. " + HELP
       : HELP;
   }
+  showPosition(view.state);
+  if (draft) draft.hidden = !restored;
   if (reset) {
     reset.hidden = !restored;
     reset.addEventListener("click", () => {

@@ -269,7 +269,7 @@ async def test_a_task_on_review_gives_nothing_away(
         return parse(fragment.text)
 
     first = await answer(client, rsum, "10")
-    shown = [f"/submissions/{first}", f"/tasks/{rsum}/history"]
+    shown = [f"/tasks/{rsum}/history", f"/submissions/{first}"]
     found = await page(client, f"/tasks/{rsum}")
     assert found.find("h2", id="explanation-title")
     assert old_attempts(found) == shown
@@ -290,7 +290,7 @@ async def test_a_task_on_review_gives_nothing_away(
 
     # The review attempt is judged: the list comes back with it, and so does the rest.
     second = await answer(client, rsum, "9")
-    shown = [f"/submissions/{second}", f"/submissions/{first}", f"/tasks/{rsum}/history"]
+    shown = [f"/tasks/{rsum}/history", f"/submissions/{second}", f"/submissions/{first}"]
     assert old_attempts(await attempts()) == shown
     found = await page(client, f"/tasks/{rsum}")
     assert W.REVIEW_NOTICE not in found.text

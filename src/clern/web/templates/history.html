@@ -33,7 +33,7 @@
       <tr>
         <td><a href="/submissions/{{ item.id }}">{% if item.kind == 'run' %}запуск{% else %}№{{ item.attempt }}{% endif %}</a></td>
         <td>
-          {% if item.verdict %}{{ m.verdict_badge(item.verdict, small=true) }} {{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}
+          {% if item.verdict %}<span class="verdict-name">{{ m.verdict_badge(item.verdict, small=true) }}{{ W.verdict(item.verdict, answer=item.kind == 'answer').title }}</span>
           {% else %}<span class="muted">{{ W.SUBMISSION_STATUSES.get(item.status, item.status) }}</span>{% endif %}
           {% if item.failed_test is not none %}<span class="muted"> · тест {{ item.failed_test + 1 }}</span>{% endif %}
         </td>

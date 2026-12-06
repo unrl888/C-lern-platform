@@ -1,10 +1,11 @@
 {# "Run on my input": part of the code form, so the code goes with it. #}
-<details class="run-panel">
-  <summary class="run-panel__summary">Запустить на своём вводе</summary>
+{% import "_macros.html" as m %}
+<details class="card run-panel">
+  <summary class="run-panel__summary">{{ m.icon('terminal') }}Запустить на своём вводе<span class="run-panel__note">не считается попыткой</span>{{ m.icon('down', 'run-panel__chevron') }}</summary>
   <div class="run-panel__body">
-    <p class="muted">Программа соберётся и запустится один раз, без проверки: вы увидите, что она напечатает. Это не считается попыткой.</p>
+    <p class="muted small">Программа соберётся и запустится один раз, без проверки: вы увидите, что она напечатает. Это не считается попыткой.</p>
     <label class="field__label" for="stdin">Ввод (stdin)</label>
-    <textarea id="stdin" name="stdin" class="text-area mono" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">{{ "\n" }}{% if task.code.tests %}{{ task.code.tests[0].input }}{% endif %}</textarea>
+    <textarea id="stdin" name="stdin" class="text-area mono" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">{{ "\n" }}{% if task.code.tests %}{{ task.code.tests[0].input }}{% endif %}</textarea>
     <div class="actions">
       <button type="submit" class="button" formaction="/tasks/{{ task.id }}/run" hx-post="/tasks/{{ task.id }}/run" hx-target="#run-result">Запустить</button>
     </div>

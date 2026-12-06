@@ -1,11 +1,15 @@
 {# Hints revealed so far and the button for the next one. Context: task_id, hints (the
    revealed ones), hints_total, fresh (just revealed one: focus it). #}
+{% import "_macros.html" as m %}
 <section id="hints" class="panel" aria-labelledby="hints-title">
-  <h2 id="hints-title" class="panel__title">Подсказки <span class="muted">{{ hints|length }} из {{ hints_total }}</span></h2>
+  <div class="panel__head">
+    <h2 id="hints-title" class="panel__title">{{ m.icon('hint', 'icon--hint') }}Подсказки</h2>
+    <span class="panel__note">открыто {{ hints|length }} из {{ hints_total }}</span>
+  </div>
   {% if hints %}
   <ol class="hint-list">
     {% for hint in hints %}
-    <li class="hint prose"{% if fresh and loop.last %} tabindex="-1" data-focus-me{% endif %}>{{ hint|markdown }}</li>
+    <li class="hint"{% if fresh and loop.last %} tabindex="-1" data-focus-me{% endif %}><span class="hint__label">Подсказка {{ loop.index }}</span><div class="prose">{{ hint|markdown }}</div></li>
     {% endfor %}
   </ol>
   {% else %}

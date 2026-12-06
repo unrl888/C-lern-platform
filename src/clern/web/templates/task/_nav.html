@@ -1,11 +1,19 @@
-<nav class="task-nav" aria-label="Соседние задачи">
-  {% if place.previous %}
-  <a class="task-nav__link task-nav__link--prev" href="/tasks/{{ place.previous.id }}" rel="prev"><span aria-hidden="true">←</span> <span class="task-nav__label">{{ place.previous.title }}</span></a>
-  {% else %}<span class="task-nav__link task-nav__link--none"></span>{% endif %}
-  {% if place.position %}
-  <span class="task-nav__position">Урок {{ place.lesson_number }} · задача {{ place.position }} из {{ place.lesson.tasks|length }}</span>
+{# The lesson as a strip of cells, one per task, with the arrows to the neighbours.
+   Context: place, task. #}
+{% import "_macros.html" as m %}
+<nav class="task-nav" aria-label="Задачи урока">
+  {% if place.previous %}<a class="icon-button" href="/tasks/{{ place.previous.id }}" rel="prev" title="Предыдущая задача: {{ place.previous.title }}" aria-label="Предыдущая задача: {{ place.previous.title }}">{{ m.icon('left') }}</a>
+  {% else %}<span class="icon-button icon-button--off" aria-hidden="true">{{ m.icon('left') }}</span>{% endif %}
+  {% if place.lesson and place.lesson.tasks %}
+  <ol class="cells task-nav__cells">
+    {% for item in place.lesson.tasks %}
+    {% set here = item.id == task.id %}
+    {% set words = W.TASK_STATUSES[item.status]|lower ~ (' ' ~ W.FIRST_TRY if item.first_try else '') %}
+    <li><a class="cell cell--{{ 'first' if item.first_try else item.status }}{% if here %} cell--current{% endif %}" href="/tasks/{{ item.id }}"{% if here %} aria-current="page"{% endif %} title="{{ loop.index }}. {{ item.title }} — {{ words }}" aria-label="Задача {{ loop.index }}: {{ item.title }} — {{ words }}{% if here %}, открыта сейчас{% endif %}"></a></li>
+    {% endfor %}
+  </ol>
   {% endif %}
-  {% if place.next %}
-  <a class="task-nav__link task-nav__link--next" href="/tasks/{{ place.next.id }}" rel="next"><span class="task-nav__label">{{ place.next.title }}</span> <span aria-hidden="true">→</span></a>
-  {% else %}<span class="task-nav__link task-nav__link--none"></span>{% endif %}
+  {% if place.next %}<a class="icon-button" href="/tasks/{{ place.next.id }}" rel="next" title="Следующая задача: {{ place.next.title }}" aria-label="Следующая задача: {{ place.next.title }}">{{ m.icon('right') }}</a>
+  {% else %}<span class="icon-button icon-button--off" aria-hidden="true">{{ m.icon('right') }}</span>{% endif %}
+  {% if place.position %}<span class="task-nav__position">Урок {{ place.lesson_number }} · задача {{ place.position }} из {{ place.lesson.tasks|length }}</span>{% endif %}
 </nav>

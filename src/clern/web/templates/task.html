@@ -1,36 +1,40 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
+{# A task. With code: the statement, hints and attempts on the left, the editor and the
+   result on the right. A question is one column. Context: task (TaskView), place, review
+   (TaskReview), split, editor, from_review. #}
 {% block title %}{{ task.title }}{% endblock %}
 {% block head %}{% if editor %}
 <meta name="clern-style-nonce" content="{{ style_nonce() }}">
 {% endif %}{% endblock %}
-{% block header_width %}{% if split %}wrap wrap--wide{% else %}wrap{% endif %}{% endblock %}
-{% block main_class %}{{ self.header_width() }}{% endblock %}
-{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block crumbs %}{% with here=task.title %}{% include "_crumbs.html" %}{% endwith %}{% endblock %}
 {% block content %}
 <article class="task{% if split %} task--split{% endif %}" data-task-id="{{ task.id }}">
   <header class="task__head">
     {% include "task/_nav.html" %}
-    <h1 class="task__title">{{ task.title }}</h1>
-    <p class="task__meta">
-      {{ m.type_badge(task.type) }}
-      {{ m.difficulty(task.difficulty) }}
-      {{ m.status_mark(task.progress.status) }}
-      {% if task.progress.attempts %}<span class="muted">{{ P.count(task.progress.attempts, 'попытка', 'попытки', 'попыток') }}</span>{% endif %}
-      {% if task.archived %}<span class="badge badge--muted">В архиве</span>{% endif %}
-    </p>
+    <div class="task__heading">
+      <h1 class="task__title">{{ task.title }}</h1>
+      <p class="task__meta">
+        {{ m.type_badge(task.type) }}
+        {{ m.difficulty(task.difficulty, pill=true) }}
+        {{ m.status_mark(task.progress.status, pill=true) }}
+        {% if task.progress.attempts %}<span class="muted small">{{ P.count(task.progress.attempts, 'попытка', 'попытки', 'попыток') }}</span>{% endif %}
+        {% if task.archived %}<span class="badge badge--muted">В архиве</span>{% endif %}
+      </p>
+    </div>
   </header>
 
-  <section class="task__statement" aria-labelledby="statement-title">
+  <section class="task__statement card" aria-labelledby="statement-title">
     <h2 id="statement-title" class="section-title">Условие</h2>
     <div class="prose">{{ task.statement|markdown }}</div>
+    {% if task.code %}<p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>{% endif %}
     {% if task.predict %}{% include "task/_program.html" %}{% endif %}
     {% if task.code %}{% include "task/_examples.html" %}{% endif %}
   </section>
 
-  <section class="task__work" aria-labelledby="work-title">
-    <h2 id="work-title" class="section-title">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
-    <p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>
+  <section class="task__work{% if not task.code %} card{% endif %}" aria-labelledby="work-title">
+    <h2 id="work-title" class="section-title{% if task.code %} sr-only{% endif %}">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
+    {% if not task.code %}<p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>{% endif %}
     {% if review.on_review %}<p class="message review-notice" role="status">{{ W.REVIEW_NOTICE }}</p>{% endif %}
     {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
     {% if task.type in ('program', 'function', 'fix') %}{% include "task/_editor.html" %}
@@ -63,11 +67,11 @@
 
   {% if review.on_review or from_review %}
   <footer class="task__foot">
-    <a class="button button--quiet" href="/review/next?after={{ task.id }}">Следующее повторение →</a>
+    <a class="button" href="/review/next?after={{ task.id }}">Следующее повторение{{ m.icon('arrow') }}</a>
   </footer>
   {% elif place.next %}
   <footer class="task__foot">
-    <a class="button button--quiet" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }} →</a>
+    <a class="button" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }}{{ m.icon('arrow') }}</a>
   </footer>
   {% endif %}
 </article>

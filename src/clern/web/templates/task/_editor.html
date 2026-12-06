@@ -1,17 +1,21 @@
-{# program, function, fix: a code editor (a textarea without JavaScript). #}
+{# program, function, fix: a code editor (a textarea without JavaScript) in a card of its
+   own: the file's tab on top, the way to send the code at the bottom. #}
+{% import "_macros.html" as m %}
 <form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group>
-  <div class="field">
-    <div class="field__row">
-      <label class="field__label" id="source-label" for="source">{% if task.code.function %}Функция <code>{{ task.code.function }}</code>{% elif task.type == 'fix' %}Программа с ошибкой — исправьте её{% else %}Ваша программа{% endif %}</label>
-      <button type="button" class="button button--quiet button--small" data-reset-code hidden>Вернуть исходный код</button>
+  <div class="card editor-card">
+    <div class="editor-card__bar">
+      <label class="editor-card__tab" id="source-label" for="source">{{ m.icon('file') }}<span>{% if task.code.function %}Функция <code>{{ task.code.function }}</code>{% elif task.type == 'fix' %}Программа с ошибкой — исправьте её{% else %}Ваша программа{% endif %}</span></label>
+      <span class="editor-card__draft" data-editor-draft hidden><span class="editor-card__dot" aria-hidden="true"></span>Черновик сохранён</span>
+      <button type="button" class="button button--quiet button--small" data-reset-code hidden>{{ m.icon('undo', 'icon--small') }}Вернуть исходный код</button>
     </div>
     <textarea id="source" name="source" class="code-input" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" data-editor data-storage-key="clern:code:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">{{ "\n" }}{{ task.code.starter }}</textarea>
-    <p class="field__help" id="source-help" data-editor-status aria-live="polite"></p>
+    <div class="editor-card__foot">
+      <span class="editor-card__position"><span data-editor-position></span>C99</span>
+      <span class="kbd-hint"><kbd>Ctrl</kbd><kbd>Enter</kbd></span>
+      <button type="submit" class="button button--primary" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">{{ m.icon('play', 'icon--solid icon--small') }}Отправить на проверку</button>
+    </div>
   </div>
-  <div class="actions">
-    <button type="submit" class="button button--primary" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">Отправить на проверку</button>
-    <span class="kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
-  </div>
-  <div id="result" class="result-slot" aria-live="polite"></div>
+  <p class="field__help" id="source-help" data-editor-status aria-live="polite"></p>
   {% include "task/_run.html" %}
+  <div id="result" class="result-slot" aria-live="polite"></div>
 </form>

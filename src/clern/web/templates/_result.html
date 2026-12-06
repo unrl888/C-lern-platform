@@ -6,7 +6,7 @@
 {% import "_macros.html" as m %}
 {% if not sub.finished %}
 <div class="result result--pending" hx-get="/submissions/{{ sub.id }}/result?wait={{ wait }}" hx-trigger="load delay:200ms, clern-retry" hx-swap="outerHTML" role="status" aria-busy="true" data-pending>
-  <span class="spinner" aria-hidden="true"></span>
+  <span class="verdict verdict--none" aria-hidden="true"><span class="spinner"></span></span>
   <div class="result__pending-text">
     <p class="result__state">
       {% if sub.kind == 'run' %}{{ 'Запускается…' if sub.status == 'running' else 'Ждёт запуска…' }}
