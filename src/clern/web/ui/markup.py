@@ -8,7 +8,6 @@ token is escaped here: the output holds no text that was not escaped.
 """
 
 import re
-import secrets
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -19,8 +18,6 @@ from markdown_it.utils import EnvType, OptionsDict
 from markupsafe import Markup, escape
 from pygments.lexers import get_lexer_by_name
 from pygments.token import STANDARD_TYPES, _TokenType
-
-from clern.tasks.models import BLANK_RE
 
 HIGHLIGHTED_LANGUAGES = frozenset({"c", "h"})
 """Fenced code blocks in Markdown with one of these info strings are highlighted as C."""
@@ -79,29 +76,6 @@ def code_lines(code: str) -> list[Markup]:
 def code_block(code: str) -> Markup:
     """`code` highlighted as C, lines joined by newlines (for inside `<pre><code>`)."""
     return Markup("\n").join(code_lines(code))
-
-
-def fill_lines(template: str, blank: Callable[[int], Markup]) -> list[Markup]:
-    """A `fill` template highlighted as C, with `blank(n)` in place of every `{{n}}`."""
-    marker = f"clernblank{secrets.token_hex(4)}x"
-    pattern = re.compile(rf"{marker}([0-9]+)x")
-    expected = [int(number) for number in BLANK_RE.findall(template)]
-    marked = BLANK_RE.sub(lambda match: f"{marker}{match[1]}x", template)
-    tokens = _tokens(marked)
-    found = [int(number) for _, value in tokens for number in pattern.findall(value)]
-    if found != expected:
-        # The lexer split a marker: give up highlighting rather than lose a blank.
-        tokens = [("", marked)]
-
-    def piece(css_class: str, text: str) -> Markup:
-        parts = pattern.split(text)
-        out = [_span(css_class, parts[0])]
-        for index in range(1, len(parts), 2):
-            out.append(blank(int(parts[index])))
-            out.append(_span(css_class, parts[index + 1]))
-        return Markup("").join(out)
-
-    return _split_lines(tokens, piece)
 
 
 # --------------------------------------------------------------------------------------

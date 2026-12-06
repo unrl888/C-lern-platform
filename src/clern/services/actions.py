@@ -60,13 +60,11 @@ class _Model(BaseModel):
 class CodeInput(_Model):
     """Code for a code task; exactly the field its type takes:
 
-    - `program`, `function`, `fix`: `source`, the user's C source;
-    - `fill`: `fillings`, one per blank, in blank order;
+    - `program`, `function`, `fix`, `fill`: `source`, the user's C source;
     - `parsons`: `order`, ids of the view's blocks in the chosen order, each at most once.
     """
 
     source: str | None = None
-    fillings: list[str] | None = None
     order: list[int] | None = Field(default=None, max_length=10_000)
 
 
@@ -134,37 +132,21 @@ def _comment(text: str | None) -> str | None:
 
 
 def _expected_field(task: CodeTask) -> str:
-    if isinstance(task, FillTask):
-        return "fillings"
-    if isinstance(task, ParsonsTask):
-        return "order"
-    return "source"
+    return "order" if isinstance(task, ParsonsTask) else "source"
 
 
 def assemble(task: CodeTask, code: CodeInput) -> tuple[str, dict[str, Any]]:
     """The complete source for `code`, and the input as stored. Raises `InvalidInput` or
     `InputTooLarge` when `code` does not fit `task`."""
     expected = _expected_field(task)
-    given = {name for name in ("source", "fillings", "order") if getattr(code, name) is not None}
+    given = {name for name in ("source", "order") if getattr(code, name) is not None}
     if given != {expected}:
         raise InvalidInput("wrong_input_shape", type=task.type, expected=expected)
 
-    if isinstance(task, ProgramTask | FunctionTask | FixTask):
+    if isinstance(task, ProgramTask | FunctionTask | FixTask | FillTask):
         assert code.source is not None
         _check_text("source", code.source, SOURCE_LIMIT)
         return code.source, {"source": code.source}
-
-    if isinstance(task, FillTask):
-        assert code.fillings is not None
-        if len(code.fillings) != len(task.blanks):
-            raise InvalidInput(
-                "wrong_blank_count", expected=len(task.blanks), given=len(code.fillings)
-            )
-        for filling in code.fillings:
-            _check_text("fillings", filling, SOURCE_LIMIT)
-        source = task.fill(code.fillings)
-        _check_text("source", source, SOURCE_LIMIT)
-        return source, {"fillings": list(code.fillings)}
 
     assert isinstance(task, ParsonsTask)
     assert code.order is not None

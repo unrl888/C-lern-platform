@@ -175,7 +175,8 @@ class TestCodeTaskInterface:
         )
         assert task.reference_source == "int x = 40;\nint y = x + 2;\n"
         assert task.fill(["1", "* 3"]) == "int x = 1;\nint y = x * 3;\n"
-        assert task.starter == task.template
+        # The learner gets the program with a comment where each blank is.
+        assert task.starter == "int x = /* ваш код */;\nint y = x /* ваш код */;\n"
         assert task.reference_files() == {SOLUTION_FILE: task.reference_source}
         with pytest.raises(ValueError, match="expected 2 fillings"):
             task.fill(["1"])

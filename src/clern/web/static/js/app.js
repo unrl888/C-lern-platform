@@ -181,10 +181,6 @@ async function mountEditors() {
       }),
     );
   }
-  const fill = document.querySelectorAll("form[data-fill]");
-  if (fill.length && urls.fill) {
-    jobs.push(import(urls.fill).then((module) => fill.forEach(module.mount)));
-  }
   const parsons = document.querySelectorAll("form[data-parsons]");
   if (parsons.length && urls.parsons) {
     jobs.push(import(urls.parsons).then((module) => parsons.forEach(module.mount)));

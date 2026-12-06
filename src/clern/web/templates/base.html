@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>{% block title %}clern{% endblock %} · clern</title>
 <meta name="htmx-config" content='{{ htmx_config|tojson }}'>
-<meta name="clern-modules" content='{{ {"codemirror": static("vendor/codemirror/codemirror.min.js"), "editor": static("js/editor.js"), "fill": static("js/fill.js"), "parsons": static("js/parsons.js")}|tojson }}'>
+<meta name="clern-modules" content='{{ {"codemirror": static("vendor/codemirror/codemirror.min.js"), "editor": static("js/editor.js"), "parsons": static("js/parsons.js")}|tojson }}'>
 {% block head %}{% endblock %}
 <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ static('css/app.css') }}">

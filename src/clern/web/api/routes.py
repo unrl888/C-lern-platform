@@ -95,7 +95,7 @@ async def submit(
     session: SessionDep, settings: SettingsDep, task_id: TaskId, body: CodeBody
 ) -> SubmissionView:
     """Queue code for judging. The body has the one field the task type takes:
-    `source`, `fillings` or `order`."""
+    `source` or `order`."""
     return await services.submit(session, task_id, body, queue_limit=settings.queue_limit)
 
 

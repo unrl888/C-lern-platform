@@ -215,7 +215,7 @@ def next_links(found: Page) -> list[str]:
     ("name", "kind", "concepts"),
     [
         (BINARY, "code", ("recursion",)),
-        (SECONDS, "fill", ("input",)),
+        (SECONDS, "code", ("input",)),  # a program with blanks is written in the editor too
         (COUNTDOWN, "parsons", ("loops",)),
     ],
 )

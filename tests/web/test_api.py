@@ -272,11 +272,17 @@ async def test_submit_is_accepted(
     assert await event_kinds(session_factory) == ["submission_created"]
 
 
-async def test_submit_fillings(client: httpx.AsyncClient, seeded: Seeded) -> None:
-    fillings = ["/ 3600", "% 3600 / 60", "% 60"]
-    response = await submit(client, seeded[SECONDS], fillings=fillings)
+async def test_submit_a_program_with_blanks(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    """A `fill` task takes the whole program, as its view gives it: a comment per blank."""
+    starter = (await client.get(f"/api/tasks/{seeded[SECONDS]}")).json()["code"]["starter"]
+    assert starter.count("/* ваш код */") == 3
+    source = starter.replace("/* ваш код */", "/ 3600", 1)
+    response = await submit(client, seeded[SECONDS], source=source)
     assert response.status_code == 202
-    assert response.json()["input"] == {"fillings": fillings}
+    assert response.json()["input"] == {"source": source}
+    # Fillings, one per blank, are no longer a request.
+    old = await submit(client, seeded[SECONDS], fillings=["/ 3600", "% 3600 / 60", "% 60"])
+    assert old.status_code == 422
 
 
 async def test_run_is_accepted_and_finishes(
@@ -297,7 +303,7 @@ async def test_run_is_accepted_and_finishes(
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"fillings": ["1"]}, "wrong_input_shape"),
+        ({"order": [1]}, "wrong_input_shape"),
         ({"source": "int x;\x00"}, "nul_character"),
         ({}, "wrong_input_shape"),
     ],

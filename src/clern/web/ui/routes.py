@@ -70,7 +70,7 @@ SOLUTION_EVENT: Final = "clern-solution-viewed"
 """Sent in `HX-Trigger` when the reference solution was shown."""
 FROM_REVIEW: Final = "review"
 """`?from=review` on a task page: it was opened from the review queue."""
-CODE_FORMS: Final = frozenset({"program", "function", "fix"})
+CODE_FORMS: Final = frozenset({"program", "function", "fix", "fill"})
 QUESTION_TYPES: Final = frozenset({"predict", "choice", "multi", "match", "short"})
 
 STATUS: Final[dict[type[ServiceError], int]] = {
@@ -257,9 +257,7 @@ def code_input(task: TaskView, form: Form, *, run: bool = False) -> CodeInput:
     fields: dict[str, Any] = {}
     if run:
         fields["stdin"] = form.get("stdin") or ""
-    if task.fill is not None:
-        fields["fillings"] = [form.get(f"blank-{number}") or "" for number in task.fill.blanks]
-    elif task.parsons is not None:
+    if task.parsons is not None:
         try:
             fields["order"] = [int(value) for value in form.getlist("order")]
         except ValueError:

@@ -2159,29 +2159,6 @@ a.cell:hover {
   margin-top: var(--space-3);
 }
 
-/* -- Fill ----------------------------------------------------------------------------- */
-
-.code--fill {
-  line-height: 2.1;
-}
-
-.blank {
-  font: inherit;
-  font-size: 0.95em;
-  color: var(--fg);
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  padding: 0.05rem 0.35rem;
-  margin: 0 0.1rem;
-  max-width: 100%;
-}
-
-.blank:focus {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
 /* -- Parsons -------------------------------------------------------------------------- */
 
 /* Two columns that fall into one when there is no room for both. The program gets the

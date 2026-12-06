@@ -51,7 +51,6 @@ from clern.services.state import TaskStatus, can_rate, task_status
 from clern.tasks.models import (
     ChoiceTask,
     CodeTaskBase,
-    FillTask,
     FunctionTask,
     MatchTask,
     MultiTask,
@@ -111,13 +110,6 @@ class CodeSection(_Model):
     """The restrictions in force, implicit ones included."""
     limits: TaskLimits
     checker: CheckerSpec
-
-
-class FillSection(_Model):
-    template: str
-    """The program with blanks written `{{1}}`, `{{2}}`, ..."""
-    blanks: list[int]
-    """The blank numbers, in order; a submission sends one filling per blank."""
 
 
 class ParsonsSection(_Model):
@@ -190,7 +182,6 @@ class TaskView(_Model):
     rating: RatingView | None = None
     """The user's rating of the task, if they gave one."""
     code: CodeSection | None = None
-    fill: FillSection | None = None
     parsons: ParsonsSection | None = None
     predict: PredictSection | None = None
     options: list[Item] | None = None
@@ -269,7 +260,6 @@ def build_task_view(
         return shuffle_seed(version.id, attempts, purpose)
 
     code: CodeSection | None = None
-    fill: FillSection | None = None
     parsons: ParsonsSection | None = None
     predict: PredictSection | None = None
     options: list[Item] | None = None
@@ -278,9 +268,7 @@ def build_task_view(
         if not isinstance(stored.reference, ReferenceData):
             raise TypeError(f"code task {task.id!r} has no reference data")
         code = _code_section(task, stored.reference)
-        if isinstance(task, FillTask):
-            fill = FillSection(template=task.template, blanks=list(range(1, len(task.blanks) + 1)))
-        elif isinstance(task, ParsonsTask):
+        if isinstance(task, ParsonsTask):
             parsons = _parsons_section(task, seed("parsons"))
     elif isinstance(task, PredictTask):
         if not isinstance(stored.reference, PredictReference):
@@ -320,7 +308,6 @@ def build_task_view(
         can_rate=can_rate(state),
         rating=rating,
         code=code,
-        fill=fill,
         parsons=parsons,
         predict=predict,
         options=options,

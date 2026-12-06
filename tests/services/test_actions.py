@@ -150,15 +150,14 @@ class TestSubmit:
         view = await submit(session_factory, seeded[DIGIT_SUM], source="int digit_sum(int n);")
         assert view.source == "int digit_sum(int n);"
 
-    async def test_fill_assembles_the_template(
+    async def test_fill_takes_the_whole_program(
         self, session_factory: Factory, seeded: Seeded
     ) -> None:
         task = TASKS[SECONDS]
         assert isinstance(task, FillTask)
-        fillings = ["/ 3600", "% 3600 / 60", "% 60"]
-        view = await submit(session_factory, seeded[SECONDS], fillings=fillings)
-        assert view.input == {"fillings": fillings}
-        assert view.source == task.fill(fillings) == task.reference_source
+        view = await submit(session_factory, seeded[SECONDS], source=task.reference_source)
+        assert view.input == {"source": task.reference_source}
+        assert view.source == task.reference_source
 
     async def test_parsons_assembles_the_chosen_lines(
         self, session_factory: Factory, seeded: Seeded
@@ -202,13 +201,12 @@ class TestSubmit:
     @pytest.mark.parametrize(
         ("name", "code", "error", "code_name"),
         [
-            (AVERAGE, {"fillings": ["x"]}, InvalidInput, "wrong_input_shape"),
+            (AVERAGE, {"order": [1]}, InvalidInput, "wrong_input_shape"),
             (AVERAGE, {"source": SOURCE, "order": [1]}, InvalidInput, "wrong_input_shape"),
             (AVERAGE, {}, InvalidInput, "wrong_input_shape"),
-            (SECONDS, {"source": SOURCE}, InvalidInput, "wrong_input_shape"),
-            (SECONDS, {"fillings": ["1", "2"]}, InvalidInput, "wrong_blank_count"),
-            (SECONDS, {"fillings": ["1", "2", "3\x00"]}, InvalidInput, "nul_character"),
-            (SECONDS, {"fillings": ["x" * 70_000, "", ""]}, InputTooLarge, "too_large"),
+            (SECONDS, {"order": [1]}, InvalidInput, "wrong_input_shape"),
+            (SECONDS, {"source": "int x;\x00"}, InvalidInput, "nul_character"),
+            (SECONDS, {"source": "x" * 70_000}, InputTooLarge, "too_large"),
             (COUNTDOWN, {"order": []}, InvalidInput, "empty_order"),
             (COUNTDOWN, {"order": [1, 1]}, InvalidInput, "repeated_block"),
             (COUNTDOWN, {"order": [0, 99]}, InvalidInput, "unknown_block"),
@@ -333,14 +331,16 @@ class TestQueueLimit:
 
 class TestRun:
     async def test_queues_a_run(self, session_factory: Factory, seeded: Seeded) -> None:
+        task = TASKS[SECONDS]
+        assert isinstance(task, FillTask)
+        filled = task.fill(["/ 1", "% 2", "% 3"])
         async with session_factory() as session:
             view = await services.run_custom(
-                session, seeded[SECONDS], RunInput(fillings=["/ 1", "% 2", "% 3"], stdin="42\n")
+                session, seeded[SECONDS], RunInput(source=filled, stdin="42\n")
             )
         assert (view.kind, view.status, view.attempt, view.verdict) == ("run", "queued", None, None)
-        assert view.input == {"fillings": ["/ 1", "% 2", "% 3"], "stdin": "42\n"}
-        assert view.source is not None
-        assert "total / 1;" in view.source
+        assert view.input == {"source": filled, "stdin": "42\n"}
+        assert view.source == filled
         assert await state_of(session_factory, seeded[SECONDS]) is None  # not an attempt
         (event,) = await events(session_factory)
         assert event.kind == "run_created"

@@ -145,10 +145,11 @@ class Submission(Base):
     attempt: Mapped[int | None]
     """1, 2, 3, ... per task over `submit` and `answer`; NULL for `run`."""
     input: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    """What the user sent, as they sent it: the source text, the fillings of a `fill`
-    task, the chosen order of `parsons` lines, an answer, the input of a `run`."""
+    """What the user sent, as they sent it: the source text, the chosen order of
+    `parsons` lines, an answer, the input of a `run`. (Until `fill` tasks moved to the
+    editor, theirs was `fillings`, the text of each blank.)"""
     source: Mapped[str | None] = mapped_column(Text)
-    """The complete C source that is judged or run (assembled for `fill` and `parsons`)."""
+    """The complete C source that is judged or run (assembled for `parsons`)."""
     verdict: Mapped[str | None] = mapped_column(Text)
     """`clern.judge.verdicts.Verdict`; NULL until done, and always NULL for `run`."""
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))

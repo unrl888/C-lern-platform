@@ -225,7 +225,7 @@ async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded
         form = found.find("form", id="work-form")
         assert len(form) == 1, name
         match task.type:
-            case "program" | "function" | "fix":
+            case "program" | "function" | "fix" | "fill":
                 (editor,) = found.find("textarea", name="source")
                 assert "data-editor" in editor.attrs
                 assert editor.attrs["data-storage-key"] == f"clern:code:{seeded[name]}:v1"
@@ -233,8 +233,6 @@ async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded
                 (run,) = found.find("button", formaction=f"/tasks/{seeded[name]}/run")
                 assert run.attrs["hx-post"] == f"/tasks/{seeded[name]}/run"
                 assert found.find("meta", name="clern-style-nonce")
-            case "fill":
-                assert len(found.find("input", class_="blank")) == len(task.blanks)
             case "parsons":
                 assert found.find("form", data_parsons="")
                 assert len(found.find("li", class_="parsons__item")) >= 3
@@ -250,7 +248,7 @@ async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded
             case "predict":
                 assert found.find("input", type="radio", name="choice")
                 assert "Программа" in found.text
-        if task.type not in ("program", "function", "fix"):
+        if task.type not in ("program", "function", "fix", "fill"):
             assert not found.find("meta", name="clern-style-nonce"), name
 
 
@@ -405,14 +403,22 @@ async def test_fill_submission(
     session_factory: Factory,
     app_database_url: str,
 ) -> None:
+    """A program with blanks is written in the editor like any other: the page has no
+    inputs inside the code, the blanks are comments, and what is sent is the source."""
     task = await task_view(session_factory, seeded[SECONDS])
-    assert task.fill is not None
-    fields = {f"blank-{number}": f"/ fill{number}" for number in task.fill.blanks}
-    submission_id(await post_form(client, f"/tasks/{seeded[SECONDS]}/submit", fields))
+    assert task.code is not None
+    assert task.code.starter.count("/* ваш код */") == 3
+    assert "{{" not in task.code.starter
+    found = await page(client, f"/tasks/{seeded[SECONDS]}")
+    assert not found.find("input", type="text")
+    assert "int hours = total /* ваш код */;" in found.text
+    assert W.TASK_INSTRUCTIONS["fill"] in found.text
+
+    source = task.code.starter.replace("/* ваш код */", "/ 60", 1)
+    submission_id(await post_form(client, f"/tasks/{seeded[SECONDS]}/submit", {"source": source}))
     judge = ScriptedJudge()
     await process(session_factory, app_database_url, judge)
-    for number in task.fill.blanks:
-        assert f"/ fill{number}" in judge.calls[0].source
+    assert judge.calls[0].source == source
 
 
 async def test_parsons_submission(

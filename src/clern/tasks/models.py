@@ -49,6 +49,9 @@ INPUT_LIMIT = 1024 * 1024
 STDIN_FILE_RE = re.compile(r"tests/([A-Za-z0-9][A-Za-z0-9_.-]*)")
 WRONG_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.c")
 BLANK_RE = re.compile(r"\{\{([0-9]+)\}\}")
+BLANK_MARK = "/* ваш код */"
+"""What the learner sees in place of a blank of a `fill` template: a C comment, so the
+program in the editor still reads as C."""
 _INCLUDE_SOLUTION_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"solution\.c"', re.MULTILINE)
 _MAIN_DEFINITION_RE = re.compile(r"\bint\s+main\s*\(")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -399,7 +402,9 @@ def blank_problems(template: str, count: int) -> list[str]:
 
 
 class FillTask(CodeTaskBase):
-    """The user fills the blanks `{{1}}`, `{{2}}`, ... of an almost complete program.
+    """The user completes an almost whole program: the author marks what is left out as
+    the blanks `{{1}}`, `{{2}}`, ..., and the learner gets the program in the editor with
+    `BLANK_MARK` in place of each and sends the whole of it back.
 
     The reference source is the template with `blanks` substituted. A template cannot
     contain `{{N}}` literally; write a nested initializer as `{ {1} }`.
@@ -433,7 +438,7 @@ class FillTask(CodeTaskBase):
 
     @property
     def starter(self) -> str:
-        return self.template
+        return BLANK_RE.sub(BLANK_MARK, self.template)
 
 
 class ParsonsTask(CodeTaskBase):

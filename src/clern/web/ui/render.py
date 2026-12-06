@@ -78,7 +78,6 @@ def _environment() -> Environment:
         W=wording,
         P=present,
         code_lines=markup.code_lines,
-        fill_lines=markup.fill_lines,
         marked_code=results.marked_code,
         problem_lines=results.problem_lines,
         judge_report=results.judge_report,

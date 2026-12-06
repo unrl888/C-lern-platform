@@ -31,7 +31,7 @@ from clern.web.headers import (
 from clern.web.ui import STATIC_DIR
 from clern.web.ui import wording as W
 from clern.web.ui.forms import Form, FormError, read_form
-from clern.web.ui.markup import code_lines, fill_lines, markdown, markdown_inline, markdown_text
+from clern.web.ui.markup import code_lines, markdown, markdown_inline, markdown_text
 from clern.web.ui.present import day as present_day
 from clern.web.ui.present import (
     duration,
@@ -89,17 +89,6 @@ def test_code_lines_escape_and_keep_lines() -> None:
     assert "&lt;/span&gt;&lt;script&gt;" in lines[0]
     assert lines[1] == ""
     assert "&lt;b&gt;" in lines[2]
-
-
-def test_fill_lines_put_inputs_in_place_of_blanks() -> None:
-    def blank(number: int) -> Markup:
-        return Markup('<input name="blank-{}">').format(number)
-
-    lines = fill_lines("int a = {{1}};\n/* <b> */ b = {{2}} + 1;\n", blank)
-    assert len(lines) == 2
-    assert '<input name="blank-1">' in lines[0]
-    assert '<input name="blank-2">' in lines[1]
-    assert "&lt;b&gt;" in lines[1]
 
 
 # --------------------------------------------------------------------------------------

@@ -1,10 +1,10 @@
-{# program, function, fix: a code editor (a textarea without JavaScript) in a card of its
+{# program, function, fix, fill: a code editor (a textarea without JavaScript) in a card of its
    own: the file's tab on top, the way to send the code at the bottom. #}
 {% import "_macros.html" as m %}
 <form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group>
   <div class="card editor-card">
     <div class="editor-card__bar">
-      <label class="editor-card__tab" id="source-label" for="source">{{ m.icon('file') }}<span>{% if task.code.function %}Функция <code>{{ task.code.function }}</code>{% elif task.type == 'fix' %}Программа с ошибкой — исправьте её{% else %}Ваша программа{% endif %}</span></label>
+      <label class="editor-card__tab" id="source-label" for="source">{{ m.icon('file') }}<span>{% if task.code.function %}Функция <code>{{ task.code.function }}</code>{% elif task.type == 'fix' %}Программа с ошибкой — исправьте её{% elif task.type == 'fill' %}Программа с пропусками — допишите её{% else %}Ваша программа{% endif %}</span></label>
       <span class="editor-card__draft" data-editor-draft hidden><span class="editor-card__dot" aria-hidden="true"></span>Черновик сохранён</span>
       <button type="button" class="button button--quiet button--small" data-reset-code hidden>{{ m.icon('undo', 'icon--small') }}Вернуть исходный код</button>
     </div>

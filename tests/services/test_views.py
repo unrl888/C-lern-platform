@@ -32,7 +32,7 @@ from clern.tasks import (
     ShortTask,
     TaskTest,
 )
-from clern.tasks.models import CodeTaskBase, Task
+from clern.tasks.models import BLANK_MARK, CodeTaskBase, Task
 
 from .support import (
     AVERAGE,
@@ -252,13 +252,7 @@ def test_program() -> None:
     assert view.code.hidden_tests == 3
     assert view.code.checker == task.checker
     assert view.code.limits == task.limits
-    assert (view.fill, view.parsons, view.predict, view.options, view.match) == (
-        None,
-        None,
-        None,
-        None,
-        None,
-    )
+    assert (view.parsons, view.predict, view.options, view.match) == (None, None, None, None)
 
 
 def test_rules_are_shown() -> None:
@@ -290,11 +284,14 @@ def test_fill() -> None:
     task = TASKS[SECONDS]
     assert isinstance(task, FillTask)
     view = view_of(task)
-    assert view.fill is not None
-    assert view.fill.template == task.template
-    assert view.fill.blanks == [1, 2, 3]
     assert view.code is not None
-    assert view.code.starter == task.template
+    # The program as the editor shows it: a comment where each blank is, no `{{N}}`.
+    assert view.code.starter == task.starter
+    assert view.code.starter.count(BLANK_MARK) == 3
+    assert "int hours = total /* ваш код */;" in view.code.starter
+    assert "{{" not in view.code.starter
+    for filling in task.blanks:
+        assert filling not in view.model_dump_json()
 
 
 def test_parsons() -> None:

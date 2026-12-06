@@ -37,8 +37,7 @@
     {% if not task.code %}<p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>{% endif %}
     {% if review.on_review %}<p class="message review-notice" role="status">{{ W.REVIEW_NOTICE }}</p>{% endif %}
     {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
-    {% if task.type in ('program', 'function', 'fix') %}{% include "task/_editor.html" %}
-    {% elif task.type == 'fill' %}{% include "task/_fill.html" %}
+    {% if task.type in ('program', 'function', 'fix', 'fill') %}{% include "task/_editor.html" %}
     {% elif task.type == 'parsons' %}{% include "task/_parsons.html" %}
     {% elif task.type in ('choice', 'multi') %}{% include "task/_choice.html" %}
     {% elif task.type == 'match' %}{% include "task/_match.html" %}
