@@ -197,5 +197,18 @@ async function mountEditors() {
   }
 }
 
+// -- Folded sections ----------------------------------------------------------------------
+//
+// A link to a folded section (a lesson on the course page) opens it.
+
+function openTarget() {
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  const target = id ? document.getElementById(id) : null;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+}
+
+window.addEventListener("hashchange", openTarget);
+openTarget();
+
 localTimes(document);
 mountEditors();

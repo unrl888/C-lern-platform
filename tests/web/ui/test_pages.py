@@ -164,8 +164,11 @@ async def test_course_page(client: httpx.AsyncClient, seeded: Seeded) -> None:
         assert found.find("a", href=f"/tasks/{seeded[name]}")
     for words in ("Программа", "Заполнить пропуски", "Собрать из строк", "Сопоставление"):
         assert words in found.text
-    assert "Решено 0 из 12" in found.text.replace("\xa0", " ")
-    assert found.find("progress")
+    assert "0 из 12 задач решено" in found.text.replace("\xa0", " ")
+    assert found.find("svg", class_="meter")
+    # A cell per task in the lessons' rows, none of them coloured yet.
+    assert len(found.find("span", class_="cell--untouched")) == 12
+    assert len(found.find("span", class_="cell--first")) == 1  # the legend's
 
 
 async def test_course_page_shows_closed_and_current_lessons(
@@ -175,33 +178,41 @@ async def test_course_page_shows_closed_and_current_lessons(
     found = await page(client, f"/courses/{seeded.course_id}")
     text = found.text.replace("\xa0", " ")
     assert W.MASTERY_NOTE.replace("\xa0", " ") in text
-    assert "закрыто уроков: 0 из 3" in text
-    (current,) = found.find("section", class_="lesson--current")
-    assert current.attrs["aria-labelledby"] == f"lesson-{first}"
-    assert found.find("a", href=f"#lesson-{first}")
+    assert "Закрыто уроков: 0 из 3" in text
+    # The current lesson is the one that starts open; the button leads to its first task.
+    (current,) = found.find("details", class_="lesson--current")
+    assert current.attrs["id"] == f"lesson-{first}"
+    assert [lesson.attrs["id"] for lesson in found.find("details", open="")] == [f"lesson-{first}"]
+    assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    assert "Продолжить урок 1" in text
     assert "Чтобы закрыть урок, решите ещё 4 задачи: нужно 4 из 4." in text
-    assert not found.find("section", class_="lesson--closed")
+    assert not found.find("details", class_="lesson--closed")
 
     # 3 of 4 is 75 %: still open, one task to go.
     await mark_solved(session_factory, *ALL_TASKS[:3], seeded=seeded)
-    text = (await page(client, f"/courses/{seeded.course_id}")).text.replace("\xa0", " ")
-    assert "решите ещё 1 задачу: нужно 4 из 4" in text
+    found = await page(client, f"/courses/{seeded.course_id}")
+    assert "решите ещё 1 задачу: нужно 4 из 4" in found.text.replace("\xa0", " ")
+    # Solved without a miss before: the brighter cell. The button skips what is solved.
+    assert len(found.find("span", class_="cell--first")) == 3 + 1  # and the legend's
+    assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[3]]}")
 
     await mark_solved(session_factory, ALL_TASKS[3], seeded=seeded)
     found = await page(client, f"/courses/{seeded.course_id}")
     text = found.text.replace("\xa0", " ")
-    (closed,) = found.find("section", class_="lesson--closed")
-    assert closed.attrs["aria-labelledby"] == f"lesson-{first}"
-    (current,) = found.find("section", class_="lesson--current")
-    assert current.attrs["aria-labelledby"] == f"lesson-{second}"
+    (closed,) = found.find("details", class_="lesson--closed")
+    assert closed.attrs["id"] == f"lesson-{first}"
+    (current,) = found.find("details", class_="lesson--current")
+    assert current.attrs["id"] == f"lesson-{second}"
+    assert [lesson.attrs["id"] for lesson in found.find("details", open="")] == [f"lesson-{second}"]
     assert "Урок закрыт" in text
-    assert "Текущий урок: 2. Условия и циклы" in text
-    assert "закрыто уроков: 1 из 3" in text
+    assert "Продолжить урок 2" in text
+    assert "Закрыто уроков: 1 из 3" in text
 
     await mark_solved(session_factory, *ALL_TASKS[4:], seeded=seeded)
     found = await page(client, f"/courses/{seeded.course_id}")
-    assert len(found.find("section", class_="lesson--closed")) == 3
-    assert not found.find("section", class_="lesson--current")
+    assert len(found.find("details", class_="lesson--closed")) == 3
+    assert not found.find("details", class_="lesson--current")
+    assert not found.find("details", open="")
     assert "Все уроки закрыты" in found.text
 
 

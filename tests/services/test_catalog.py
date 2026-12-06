@@ -139,6 +139,26 @@ async def test_outline(session_factory: Factory, seeded: Seeded) -> None:
     assert (first.type, first.title, first.difficulty) == ("choice", TASKS[FORMAT].title, 1)
 
 
+async def test_outline_tells_tasks_solved_on_the_first_try(
+    session_factory: Factory, seeded: Seeded
+) -> None:
+    await answer(session_factory, seeded[FORMAT], ChoiceAnswer(option=0))
+    # A wrong answer once the task is solved takes nothing back.
+    await answer(session_factory, seeded[FORMAT], ChoiceAnswer(option=1))
+    await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="1"))
+    await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="10"))
+    async with session_factory() as session:
+        outline = await services.course_outline(session, seeded.course_id)
+    found = {
+        f"{lesson.slug}/{task.slug}": (task.status, task.first_try)
+        for lesson in outline.lessons
+        for task in lesson.tasks
+    }
+    assert found[FORMAT] == ("solved", True)
+    assert found[RECURSIVE_SUM] == ("solved", False)
+    assert found[AVERAGE] == ("untouched", False)
+
+
 async def test_outline_hides_archived_lessons_and_tasks(
     session_factory: Factory, seeded: Seeded
 ) -> None:

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from clern.content.stored import StoredTask, StoredTaskError, load_task_version
 from clern.db import models as db
+from clern.judge.verdicts import Verdict
 from clern.log import get_logger
 from clern.services.errors import Conflict, NotFound
 from clern.services.events import EventKind, record
@@ -29,7 +30,7 @@ from clern.services.results import (
     build_submission_view,
     summary,
 )
-from clern.services.review import review_note
+from clern.services.review import judged, review_note
 from clern.services.state import TaskStatus, database_now, lock_state, read_state, task_status
 from clern.services.views import RatingView, TaskView, build_rating_view, build_task_view
 
@@ -75,6 +76,8 @@ class TaskSummary(_Model):
     status: TaskStatus
     attempts: int
     solved_at: datetime | None
+    first_try: bool
+    """Solved, and no judged attempt before the one that solved it went wrong."""
 
 
 class LessonOutline(_Model):
@@ -275,6 +278,21 @@ async def course_outline(session: AsyncSession, course_id: int) -> CourseOutline
             .order_by(db.Task.position, db.Task.id)
             .execution_options(populate_existing=True)
         )
+        stumbled = set(
+            await session.scalars(
+                select(db.Submission.task_id)
+                .join(db.TaskState, db.TaskState.task_id == db.Submission.task_id)
+                .join(db.Task, db.Task.id == db.Submission.task_id)
+                .join(db.Lesson, db.Task.lesson_id == db.Lesson.id)
+                .where(
+                    db.Lesson.course_id == course_id,
+                    judged(),
+                    db.Submission.verdict != Verdict.OK.value,
+                    db.Submission.attempt < db.TaskState.solved_attempt,
+                )
+                .distinct()
+            )
+        )
         tasks: dict[int, list[TaskSummary]] = {}
         for task, state in rows:
             tasks.setdefault(task.lesson_id, []).append(
@@ -289,6 +307,11 @@ async def course_outline(session: AsyncSession, course_id: int) -> CourseOutline
                     status=task_status(state),
                     attempts=state.attempts if state is not None else 0,
                     solved_at=state.solved_at if state is not None else None,
+                    first_try=(
+                        state is not None
+                        and state.solved_attempt is not None
+                        and task.id not in stumbled
+                    ),
                 )
             )
     outlines = [_lesson_outline(lesson, tasks.get(lesson.id, [])) for lesson in lessons]
