@@ -1,0 +1,3 @@
+{# In the tab of the attempts: how many there were; not said while the task is on review.
+   Context: task, review, oob (the fragment replaces the one in the page). #}
+<span id="attempts-count" class="segments__meta"{% if oob %} hx-swap-oob="true"{% endif %}>{% if task.progress.attempts and not review.on_review %}{{ task.progress.attempts }}{% endif %}</span>

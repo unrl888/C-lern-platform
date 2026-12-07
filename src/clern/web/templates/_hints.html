@@ -1,11 +1,9 @@
 {# Hints revealed so far and the button for the next one. Context: task_id, hints (the
-   revealed ones), hints_total, fresh (just revealed one: focus it). #}
+   revealed ones), hints_total, fresh (just revealed one: focus it), oob (sent alone: the
+   counter in the tab comes along). #}
 {% import "_macros.html" as m %}
-<section id="hints" class="panel" aria-labelledby="hints-title">
-  <div class="panel__head">
-    <h2 id="hints-title" class="panel__title">{{ m.icon('hint', 'icon--hint') }}Подсказки</h2>
-    <span class="panel__note">открыто {{ hints|length }} из {{ hints_total }}</span>
-  </div>
+<section id="hints" class="hints" aria-labelledby="hints-title">
+  <h2 id="hints-title" class="sr-only">Подсказки</h2>
   {% if hints %}
   <ol class="hint-list">
     {% for hint in hints %}
@@ -17,7 +15,10 @@
   {% endif %}
   {% if hints|length < hints_total %}
   <form method="post" action="/tasks/{{ task_id }}/hints" hx-post="/tasks/{{ task_id }}/hints" hx-target="#hints" hx-swap="outerHTML" data-busy-group>
-    <button type="submit" class="button">{% if hints %}Следующая подсказка ({{ hints|length + 1 }} из {{ hints_total }}){% else %}Показать подсказку{% endif %}</button>
+    <button type="submit" class="button button--small">{{ m.icon('hint', 'icon--small icon--hint') }}Показать подсказку {{ hints|length + 1 }}<span class="sr-only"> из {{ hints_total }}</span></button>
   </form>
+  {% else %}
+  <p class="muted small">Открыты все подсказки: {{ hints_total }} из {{ hints_total }}.</p>
   {% endif %}
 </section>
+{% if oob %}{% include "task/_hints_count.html" %}{% endif %}

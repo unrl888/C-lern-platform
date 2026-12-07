@@ -1,14 +1,13 @@
 {# "Run on my input": part of the code form, so the code goes with it. #}
 {% import "_macros.html" as m %}
-<details class="card run-panel">
-  <summary class="run-panel__summary">{{ m.icon('terminal') }}Запустить на своём вводе<span class="run-panel__note">не считается попыткой</span>{{ m.icon('down', 'run-panel__chevron') }}</summary>
-  <div class="run-panel__body">
-    <p class="muted small">Программа соберётся и запустится один раз, без проверки: вы увидите, что она напечатает. Это не считается попыткой.</p>
-    <label class="field__label" for="stdin">Ввод (stdin)</label>
-    <textarea id="stdin" name="stdin" class="text-area mono" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">{{ "\n" }}{% if task.code.tests %}{{ task.code.tests[0].input }}{% endif %}</textarea>
-    <div class="actions">
-      <button type="submit" class="button" formaction="/tasks/{{ task.id }}/run" hx-post="/tasks/{{ task.id }}/run" hx-target="#run-result">Запустить</button>
+<div class="run">
+  <div class="run__row">
+    <div class="run__field">
+      <label class="run__label" for="stdin">Ввод (stdin)</label>
+      <textarea id="stdin" name="stdin" class="text-area mono" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off">{{ "\n" }}{% if task.code.tests %}{{ task.code.tests[0].input }}{% endif %}</textarea>
     </div>
-    <div id="run-result" class="result-slot" aria-live="polite"></div>
+    <button type="submit" class="button" formaction="/tasks/{{ task.id }}/run" hx-post="/tasks/{{ task.id }}/run" hx-target="#run-result">{{ m.icon('play', 'icon--solid icon--small') }}Запустить</button>
   </div>
-</details>
+  <div id="run-result" class="result-slot" aria-live="polite"></div>
+  <p class="output__empty">Программа соберётся и запустится один раз, без проверки. Запуск не считается попыткой.</p>
+</div>

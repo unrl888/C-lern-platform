@@ -9,14 +9,10 @@
 <div class="result result--{{ v|lower }}" data-verdict="{{ v }}">
   <div class="verdict-banner verdict-banner--{{ v|lower }}">
     {{ m.verdict_badge(v) }}
-    <div class="verdict-banner__text">
-      <p class="verdict-banner__head">
-        <span class="verdict-banner__title">{{ words.title }}</span>
-        <span class="result__meta">ответ №{{ sub.attempt }} · {{ m.moment(sub.created_at) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></span>
-      </p>
-      <p class="verdict-banner__explanation">{{ words.explanation }}</p>
-    </div>
+    <p class="verdict-banner__title">{{ words.title }}</p>
+    <span class="result__meta">ответ №{{ sub.attempt }}</span>
   </div>
+  <p class="verdict-banner__explanation">{{ words.explanation }}</p>
   {% include "result/_review.html" %}
 
   {% if fb.type == 'choice' %}
@@ -59,9 +55,10 @@
   {% endif %}
 
   {% if v == 'OK' and task and task.explanation %}
-  <section class="result__section panel panel--success">
+  <section class="result__section explanation">
     <h3 class="result__title">Разбор</h3>
     <div class="prose">{{ task.explanation|markdown }}</div>
   </section>
   {% endif %}
+  <p class="result__foot">{{ m.moment(sub.created_at) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></p>
 </div>

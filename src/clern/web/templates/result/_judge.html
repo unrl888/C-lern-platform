@@ -4,17 +4,15 @@
 {% set v = r.verdict.value %}
 {% set report = judge_report(r) %}
 {% set words = W.verdict(v) %}
+{% set passed = report.tests|selectattr('verdict.value', 'equalto', 'OK')|list|length %}
 <div class="result result--{{ v|lower }}" data-verdict="{{ v }}">
   <div class="verdict-banner verdict-banner--{{ v|lower }}">
     {{ m.verdict_badge(v) }}
-    <div class="verdict-banner__text">
-      <p class="verdict-banner__head">
-        <span class="verdict-banner__title">{{ words.title }}</span>
-        <span class="result__meta">{% if report.tests %}{% if report.failed %}тест {{ report.failed.index + 1 }} из {{ report.tests|length }}{% else %}{{ P.count(report.tests|length, 'тест', 'теста', 'тестов') }}{% endif %} · {% endif %}попытка №{{ sub.attempt }} · {{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></span>
-      </p>
-      <p class="verdict-banner__explanation">{{ words.explanation }}</p>
-    </div>
+    <p class="verdict-banner__title">{{ words.title }}</p>
+    <span class="result__meta">{% if report.tests %}{% if report.failed %}тест {{ report.failed.index + 1 }} из {{ report.tests|length }}{% else %}{{ P.count(report.tests|length, 'тест', 'теста', 'тестов') }}{% endif %} · {% endif %}попытка №{{ sub.attempt }}</span>
+    {% if report.tests %}<span class="cells cells--tight verdict-banner__cells" aria-hidden="true">{% for test in report.tests %}<span class="cell cell--tiny cell--{{ 'ok' if test.verdict.value == 'OK' else 'bad' }}"></span>{% endfor %}</span>{% endif %}
   </div>
+  <p class="verdict-banner__explanation">{{ words.explanation }}</p>
   {% include "result/_review.html" %}
 
   {% if report.failed and v not in ('OK', 'CE', 'RV') %}
@@ -25,7 +23,7 @@
   {% endif %}
 
   {% if v == 'OK' and task and task.explanation %}
-  <section class="result__section panel panel--success">
+  <section class="result__section explanation">
     <h3 class="result__title">Разбор</h3>
     <div class="prose">{{ task.explanation|markdown }}</div>
   </section>
@@ -78,12 +76,32 @@
   {% endif %}
 
   {% if report.tests %}
-  <section class="result__section">
-    <div class="result__head">
-      <h3 class="result__title">Тесты</h3>
-      {% set passed = report.tests|selectattr('verdict.value', 'equalto', 'OK')|list|length %}
-      <span class="result__tally">пройдено {{ passed }} из {{ report.tests|length }}<span class="cells cells--tight" aria-hidden="true">{% for test in report.tests %}<span class="cell cell--small cell--{{ 'ok' if test.verdict.value == 'OK' else 'bad' }}"></span>{% endfor %}</span></span>
+  {% for test in report.tests if test.visible %}
+  {% set diff = output_diff(test) %}
+  {% set failed = report.failed and test.index == report.failed.index %}
+  <details class="result__section test-detail"{% if failed %} open{% endif %}>
+    <summary>{{ m.verdict_badge(test.verdict.value, small=true) }} Пример {{ report.examples[test.index] }}{% if test.name %} «{{ test.name }}»{% endif %} — {{ W.TEST_VERDICTS.get(test.verdict.value, test.verdict.value) }}</summary>
+    {% if diff.mismatch %}
+    {% set mm = diff.mismatch %}
+    <p class="mismatch">Первое отличие — {{ W.mismatch_place(mm.unit, mm.index) }}:
+      {% if mm.expected is none %}ожидался конец вывода, а программа напечатала ещё «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».
+      {% elif mm.actual is none %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», а вывод программы уже закончился.
+      {% else %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», получено «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».{% endif %}
+    </p>
+    {% if diff.layout_only %}<p class="muted small">Значки: · пробел, → табуляция, ↵ перевод строки.</p>{% endif %}
+    {% endif %}
+    {% if test.verdict.value != 'SAN' and (test.status.value != 'exited' or test.exit_code) %}<p>{{ W.run_status(test.status, test.exit_code, test.signal) }}</p>{% endif %}
+    <div class="io-grid">
+      {{ m.plain_block(test.input, 'Ввод', test.input_truncated, '(пустой ввод)') }}
+      {{ m.output_block(diff.expected, 'Ожидаемый вывод', test.expected_truncated, '(пустой вывод)') }}
+      {{ m.output_block(diff.actual, 'Вывод программы', test.stdout_truncated, '(программа ничего не вывела)') }}
     </div>
+    {% if test.stderr %}{{ m.plain_block(test.stderr, 'Поток ошибок (stderr)', test.stderr_truncated) }}{% endif %}
+  </details>
+  {% endfor %}
+
+  <details class="result__section tests-fold">
+    <summary>Все тесты<span class="result__tally">пройдено {{ passed }} из {{ report.tests|length }}</span></summary>
     <div class="table-wrap">
       <table class="tests">
         <thead>
@@ -113,31 +131,7 @@
     {% if report.phase.phase.value == 'debug' %}
     <p class="muted small">Время и память замерены в отладочной сборке с санитайзерами — она в несколько раз медленнее обычной.</p>
     {% endif %}
-  </section>
-
-  {% for test in report.tests if test.visible %}
-  {% set diff = output_diff(test) %}
-  {% set failed = report.failed and test.index == report.failed.index %}
-  <details class="result__section test-detail"{% if failed %} open{% endif %}>
-    <summary>{{ m.verdict_badge(test.verdict.value, small=true) }} Пример {{ report.examples[test.index] }}{% if test.name %} «{{ test.name }}»{% endif %} — {{ W.TEST_VERDICTS.get(test.verdict.value, test.verdict.value) }}</summary>
-    {% if diff.mismatch %}
-    {% set mm = diff.mismatch %}
-    <p class="mismatch">Первое отличие — {{ W.mismatch_place(mm.unit, mm.index) }}:
-      {% if mm.expected is none %}ожидался конец вывода, а программа напечатала ещё «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».
-      {% elif mm.actual is none %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», а вывод программы уже закончился.
-      {% else %}ожидалось «<code class="fragment">{{ P.visible_whitespace(mm.expected) if diff.layout_only else mm.expected }}</code>», получено «<code class="fragment">{{ P.visible_whitespace(mm.actual) if diff.layout_only else mm.actual }}</code>».{% endif %}
-    </p>
-    {% if diff.layout_only %}<p class="muted small">Значки: · пробел, → табуляция, ↵ перевод строки.</p>{% endif %}
-    {% endif %}
-    {% if test.verdict.value != 'SAN' and (test.status.value != 'exited' or test.exit_code) %}<p>{{ W.run_status(test.status, test.exit_code, test.signal) }}</p>{% endif %}
-    <div class="io-grid">
-      {{ m.plain_block(test.input, 'Ввод', test.input_truncated, '(пустой ввод)') }}
-      {{ m.output_block(diff.expected, 'Ожидаемый вывод', test.expected_truncated, '(пустой вывод)') }}
-      {{ m.output_block(diff.actual, 'Вывод программы', test.stdout_truncated, '(программа ничего не вывела)') }}
-    </div>
-    {% if test.stderr %}{{ m.plain_block(test.stderr, 'Поток ошибок (stderr)', test.stderr_truncated) }}{% endif %}
   </details>
-  {% endfor %}
   {% endif %}
 
   {% if r.efficiency %}
@@ -168,4 +162,5 @@
   {% if r.error %}
   <details class="result__section"><summary>Что случилось</summary><pre class="compiler">{{ "\n" }}{{ r.error }}</pre></details>
   {% endif %}
+  <p class="result__foot">{{ m.moment(sub.finished_at or sub.created_at) }} · проверка заняла {{ P.duration(r.duration_ms) }} · <a href="/submissions/{{ sub.id }}">постоянная ссылка</a></p>
 </div>

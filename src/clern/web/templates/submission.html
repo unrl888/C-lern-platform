@@ -4,10 +4,10 @@
 {% elif sub.kind == 'answer' %}{% set heading = 'Ответ №' ~ sub.attempt %}
 {% else %}{% set heading = 'Попытка №' ~ sub.attempt %}{% endif %}
 {% block title %}{{ heading }}{% if task %} — {{ task.title }}{% endif %}{% endblock %}
-{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block crumbs %}{% with here=task.title if task else none, here_url='/tasks/' ~ sub.task_id %}{% include "_crumbs.html" %}{% endwith %}{% endblock %}
+{% block main_class %} page--read{% endblock %}
 {% block content %}
 <header class="page-head">
-  {% if task %}<p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p>{% endif %}
   <h1>{{ heading }}</h1>
   <p class="muted">
     Отправлено {{ m.moment(sub.created_at) }}
@@ -18,9 +18,9 @@
 
 <section class="submission__result" aria-labelledby="result-title">
   <h2 id="result-title" class="section-title">Результат</h2>
-  <div id="result" class="result-slot" aria-live="polite">{% include "_result.html" %}</div>
-  {% if task and sub.kind != 'run' %}{% include "_rating.html" %}{% endif %}
+  <div id="result" class="result-slot card" aria-live="polite">{% include "_result.html" %}</div>
 </section>
+{% if task and sub.kind != 'run' %}{% include "_rating.html" %}{% endif %}
 
 {% if sub.source is not none %}
 <section class="submission__code" aria-labelledby="code-title">

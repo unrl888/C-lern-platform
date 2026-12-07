@@ -19,11 +19,9 @@
 <div class="result result--ie">
   <div class="verdict-banner verdict-banner--ie">
     {{ m.verdict_badge('IE') }}
-    <div class="verdict-banner__text">
-      <p class="verdict-banner__title">{{ W.VERDICTS.IE.title }}</p>
-      <p class="verdict-banner__explanation">{{ W.VERDICTS.IE.explanation }}</p>
-    </div>
+    <p class="verdict-banner__title">{{ W.VERDICTS.IE.title }}</p>
   </div>
+  <p class="verdict-banner__explanation">{{ W.VERDICTS.IE.explanation }}</p>
   {% if sub.error %}
   <details class="result__section"><summary>Что случилось</summary><pre class="compiler">{{ "\n" }}{{ sub.error }}</pre></details>
   {% endif %}

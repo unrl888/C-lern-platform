@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Решение — {{ task.title }}{% endblock %}
-{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block crumbs %}{% with here=task.title, here_url='/tasks/' ~ task.id %}{% include "_crumbs.html" %}{% endwith %}{% endblock %}
+{% block main_class %} page--read{% endblock %}
 {% block content %}
 <header class="page-head">
-  <p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p>
   <h1>Эталонное решение</h1>
 </header>
+<div class="card solution-card">
 {% with task_id=task.id, viewed_at=task.progress.solution_viewed_at %}{% include "_solution.html" %}{% endwith %}
+</div>
 {% endblock %}

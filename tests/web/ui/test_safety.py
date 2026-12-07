@@ -421,6 +421,7 @@ async def every_page(
         f"/courses/{seeded.course_id}",
         f"/courses/{seeded.course_id}?lesson=x",
         *(f"/tasks/{seeded[name]}" for name in ALL_TASKS),
+        f"/tasks/{seeded[AVERAGE]}?tab=hints",
         f"/tasks/{seeded[AVERAGE]}/history",
         f"/tasks/{seeded[AVERAGE]}/history?kind=run",
         f"/tasks/{seeded[AVERAGE]}/solution",
@@ -478,6 +479,7 @@ async def test_security_headers_and_no_inline_code(
         *("hero__picture", "topic-list", "week--big", "tile--current", "lesson-panel"),
         *("review-list", "review-notice", "review-line--promoted", "menu__count"),
         *("review-calendar", "heatmap__week", "activity__svg", "verdict-bars__svg", "stat-tile"),
+        "line-tabs",
     )
     for marker in markers:
         assert marker in everything, marker

@@ -1,30 +1,40 @@
+{# The visible tests as a table and how the solution is checked. Context: task. #}
 {% import "_macros.html" as m %}
 {% set code = task.code %}
 {% if code.tests %}
 <section class="examples" aria-labelledby="examples-title">
-  <h3 id="examples-title" class="subsection-title">{% if code.tests|length == 1 %}Пример{% else %}Примеры{% endif %}</h3>
-  {% for test in code.tests %}
-  <div class="example">
-    {% if code.tests|length > 1 or test.name %}<p class="example__title">Пример {{ loop.index }}{% if test.name %} — {{ test.name }}{% endif %}</p>{% endif %}
-    {% if test.args %}<p class="example__args">Аргументы командной строки: <code>{{ test.args|join(' ') }}</code></p>{% endif %}
-    <div class="io-pair">
-      {{ m.plain_block(test.input, 'Ввод', test.input_truncated, '(пустой ввод)') }}
-      {{ m.plain_block(test.expected, 'Вывод', test.expected_truncated, '(пустой вывод)') }}
-    </div>
+  <h3 id="examples-title" class="sr-only">{% if code.tests|length == 1 %}Пример{% else %}Примеры{% endif %}</h3>
+  <div class="examples__scroll">
+    <table class="examples__table">
+      <thead><tr><th scope="col">№</th><th scope="col">Ввод</th><th scope="col">Вывод</th></tr></thead>
+      <tbody>
+        {% for test in code.tests %}
+        <tr>
+          <th scope="row">{{ loop.index }}</th>
+          <td>
+            {% if test.name %}<p class="examples__name">{{ test.name }}</p>{% endif %}
+            {% if test.args %}<p class="examples__name">Аргументы командной строки: <code>{{ test.args|join(' ') }}</code></p>{% endif %}
+            {% if test.input %}<pre class="examples__text">{{ "\n" }}{{ test.input }}</pre>{% else %}<span class="examples__none">(пустой ввод)</span>{% endif %}
+            {% if test.input_truncated %}<p class="io__note">Показано не всё: текст обрезан.</p>{% endif %}
+          </td>
+          <td>
+            {% if test.expected %}<pre class="examples__text">{{ "\n" }}{{ test.expected }}</pre>{% else %}<span class="examples__none">(пустой вывод)</span>{% endif %}
+            {% if test.expected_truncated %}<p class="io__note">Показано не всё: текст обрезан.</p>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% endfor %}
   {% if code.hidden_tests %}
-  <p class="muted">Кроме {{ 'примера' if code.tests|length == 1 else 'примеров' }}, решение проверят ещё на {{ P.count(code.hidden_tests, 'скрытом тесте', 'скрытых тестах', 'скрытых тестах') }}.</p>
+  <p class="examples__hidden">Кроме {{ 'примера' if code.tests|length == 1 else 'примеров' }}, решение проверят ещё на {{ P.count(code.hidden_tests, 'скрытом тесте', 'скрытых тестах', 'скрытых тестах') }}.</p>
   {% endif %}
 </section>
 {% endif %}
 <section class="limits" aria-labelledby="limits-title">
-  <h3 id="limits-title" class="subsection-title">Как проверяется</h3>
-  <ul class="facts">
-    <li>Время: {{ P.duration(code.limits.cpu_time_ms) }} на тест, память: {{ code.limits.memory_mb }}&nbsp;МБ.</li>
-    <li>{{ W.checker(code.checker) }}</li>
-    <li>Сборка: gcc, стандарт C99, с проверкой памяти и неопределённого поведения.</li>
-  </ul>
+  <h3 id="limits-title" class="sr-only">Как проверяется</h3>
+  <p class="limits__line">{{ P.duration(code.limits.cpu_time_ms) }} на тест · {{ code.limits.memory_mb }}&nbsp;МБ памяти · gcc, C99, с проверкой памяти и неопределённого поведения</p>
+  <p class="limits__line">{{ W.checker(code.checker) }}</p>
   {% set rules = W.rules(code.rules) %}
   {% if rules %}
   <div class="rules" role="note">

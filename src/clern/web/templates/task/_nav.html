@@ -1,4 +1,4 @@
-{# The lesson as a strip of cells, one per task, with the arrows to the neighbours.
+{# The lesson as a strip of cells, one per task, between the arrows to the neighbours.
    Context: place, task. #}
 {% import "_macros.html" as m %}
 <nav class="task-nav" aria-label="Задачи урока">
@@ -15,5 +15,5 @@
   {% endif %}
   {% if place.next %}<a class="icon-button" href="/tasks/{{ place.next.id }}" rel="next" title="Следующая задача: {{ place.next.title }}" aria-label="Следующая задача: {{ place.next.title }}">{{ m.icon('right') }}</a>
   {% else %}<span class="icon-button icon-button--off" aria-hidden="true">{{ m.icon('right') }}</span>{% endif %}
-  {% if place.position %}<span class="task-nav__position">Урок {{ place.lesson_number }} · задача {{ place.position }} из {{ place.lesson.tasks|length }}</span>{% endif %}
+  {% if place.position %}<span class="task-nav__position">{{ place.position }} / {{ place.lesson.tasks|length }}<span class="sr-only"> — задача {{ place.position }} из {{ place.lesson.tasks|length }} урока {{ place.lesson_number }}</span></span>{% endif %}
 </nav>

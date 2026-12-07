@@ -70,6 +70,9 @@ SOLUTION_EVENT: Final = "clern-solution-viewed"
 """Sent in `HX-Trigger` when the reference solution was shown."""
 FROM_REVIEW: Final = "review"
 """`?from=review` on a task page: it was opened from the review queue."""
+TASK_TABS: Final = frozenset({"hints", "attempts"})
+"""`?tab=` on a task page: the tab of the task's card that starts open, instead of the
+statement. Without JavaScript a revealed hint comes back to its tab this way."""
 CODE_FORMS: Final = frozenset({"program", "function", "fix", "fill"})
 QUESTION_TYPES: Final = frozenset({"predict", "choice", "multi", "match", "short"})
 
@@ -449,6 +452,7 @@ async def task_page(
     )
     review = await services.task_review(session, task.id, zone=settings.zone)
     from_review = request.query_params.get("from") == FROM_REVIEW
+    tab = request.query_params.get("tab")
     return await page(
         request,
         session,
@@ -461,6 +465,7 @@ async def task_page(
             "split": task.code is not None,
             "review": review,
             "from_review": from_review,
+            "tab": tab if tab in TASK_TABS else "statement",
             "menu": "review" if review.on_review or from_review else "lessons",
             "draft_suffix": f":review-{review.today.isoformat()}" if review.on_review else "",
         },
@@ -596,13 +601,15 @@ async def attempts_fragment(
     request: Request, session: SessionDep, settings: SettingsDep, task_id: int
 ) -> Response:
     """The list of attempts, asked for again after every result: once a review attempt
-    is judged the task is no longer on review, and the list comes back."""
+    is judged the task is no longer on review, and the list comes back. The counter in
+    the list's tab comes along (`oob`)."""
     task = await services.task_view(session, _check_id(task_id, "task"))
     attempts = await services.task_history(
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
     review = await services.task_review(session, task.id, zone=settings.zone)
-    return render(request, "_attempts.html", {"task": task, "attempts": attempts, "review": review})
+    context = {"task": task, "attempts": attempts, "review": review, "oob": True}
+    return render(request, "_attempts.html", context)
 
 
 @router.get("/tasks/{task_id:int}/rating")
@@ -661,11 +668,17 @@ async def reveal_hint(request: Request, session: SessionDep, task_id: int) -> Re
     # The form has no fields: the body is never read.
     hints = await services.reveal_hint(session, _check_id(task_id, "task"))
     if not is_htmx(request):
-        return RedirectResponse(f"/tasks/{task_id}#hints", status_code=303)
+        return RedirectResponse(f"/tasks/{task_id}?tab=hints#hints", status_code=303)
     return render(
         request,
         "_hints.html",
-        {"task_id": task_id, "hints": hints.revealed, "hints_total": hints.total, "fresh": True},
+        {
+            "task_id": task_id,
+            "hints": hints.revealed,
+            "hints_total": hints.total,
+            "fresh": True,
+            "oob": True,
+        },
     )
 
 

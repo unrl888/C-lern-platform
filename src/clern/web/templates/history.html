@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% block title %}История — {{ task.title }}{% endblock %}
-{% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
+{% block crumbs %}{% with here=task.title, here_url='/tasks/' ~ task.id %}{% include "_crumbs.html" %}{% endwith %}{% endblock %}
+{% block main_class %} page--read{% endblock %}
 {% block content %}
 <header class="page-head">
-  <p class="eyebrow"><a href="/tasks/{{ task.id }}">← {{ task.title }}</a></p>
   <h1>История попыток</h1>
   {% if kinds|length > 1 %}
   <nav class="filters" aria-label="Что показывать">
@@ -16,7 +16,7 @@
   {% endif %}
 </header>
 {% if items %}
-<div class="table-wrap">
+<div class="card table-card table-wrap">
   <table class="history">
     <thead>
       <tr>

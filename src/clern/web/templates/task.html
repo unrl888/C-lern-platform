@@ -1,77 +1,112 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{# A task. With code: the statement, hints and attempts on the left, the editor and the
-   result on the right. A question is one column. Context: task (TaskView), place, review
-   (TaskReview), split, editor, from_review. #}
+{# A task: on the left a card with the statement, the hints and the attempts behind tabs,
+   on the right the card where the task is solved. The tabs are radio buttons and their
+   labels: they work without JavaScript. Context: task (TaskView), place, attempts, review
+   (TaskReview), split, editor, from_review, tab (the tab that starts open), draft_suffix. #}
 {% block title %}{{ task.title }}{% endblock %}
 {% block head %}{% if editor %}
 <meta name="clern-style-nonce" content="{{ style_nonce() }}">
 {% endif %}{% endblock %}
-{% block crumbs %}{% with here=task.title %}{% include "_crumbs.html" %}{% endwith %}{% endblock %}
+{% block shell_class %} shell--narrow{% endblock %}
+{% block main_class %} page--task{% endblock %}
 {% block content %}
+{% set extras = task.hints_total or task.solution_available %}
+{% set explained = task.explanation and not review.on_review %}
 <article class="task{% if split %} task--split{% endif %}" data-task-id="{{ task.id }}">
-  <header class="task__head">
+  <div class="task__top">
+    {% include "_crumbs.html" %}
     {% include "task/_nav.html" %}
-    <div class="task__heading">
-      <h1 class="task__title">{{ task.title }}</h1>
-      <p class="task__meta">
-        {{ m.type_badge(task.type) }}
-        {{ m.difficulty(task.difficulty, pill=true) }}
-        {{ m.status_mark(task.progress.status, pill=true) }}
-        {% if task.progress.attempts %}<span class="muted small">{{ P.count(task.progress.attempts, 'попытка', 'попытки', 'попыток') }}</span>{% endif %}
-        {% if task.archived %}<span class="badge badge--muted">В архиве</span>{% endif %}
-      </p>
-    </div>
+  </div>
+  <header class="task__head">
+    <h1 class="task__title">{{ task.title }}</h1>
+    <p class="task__meta">
+      {{ m.type_badge(task.type) }}
+      {{ m.difficulty(task.difficulty, pill=true) }}
+      {{ m.status_mark(task.progress.status, pill=true) }}
+      {% if task.archived %}<span class="badge badge--muted">В архиве</span>{% endif %}
+    </p>
   </header>
 
-  <section class="task__statement card" aria-labelledby="statement-title">
-    <h2 id="statement-title" class="section-title">Условие</h2>
-    <div class="prose">{{ task.statement|markdown }}</div>
-    {% if task.code %}<p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>{% endif %}
-    {% if task.predict %}{% include "task/_program.html" %}{% endif %}
-    {% if task.code %}{% include "task/_examples.html" %}{% endif %}
-  </section>
+  <div class="task__columns">
+    <section class="card tabbed task__side" aria-label="Задача">
+      {% set open = tab if (tab != 'hints' or extras) else 'statement' %}
+      <input class="tabbed__radio tabbed__radio--statement" type="radio" name="side" id="tab-statement" form="tabs"{% if open == 'statement' %} checked{% endif %}>
+      {% if extras %}<input class="tabbed__radio tabbed__radio--hints" type="radio" name="side" id="tab-hints" form="tabs"{% if open == 'hints' %} checked{% endif %}>{% endif %}
+      <input class="tabbed__radio tabbed__radio--attempts" type="radio" name="side" id="tab-attempts" form="tabs"{% if open == 'attempts' %} checked{% endif %}>
+      {% if explained %}<input class="tabbed__radio tabbed__radio--explanation" type="radio" name="side" id="tab-explanation" form="tabs">{% endif %}
+      <div class="segments">
+        <label class="segments__item segments__item--statement" for="tab-statement">Условие</label>
+        {% if extras %}<label class="segments__item segments__item--hints" for="tab-hints">{% if task.hints_total %}Подсказки{% else %}Решение{% endif %} {% with hints=task.hints, hints_total=task.hints_total, oob=false %}{% include "task/_hints_count.html" %}{% endwith %}</label>{% endif %}
+        <label class="segments__item segments__item--attempts" for="tab-attempts">Попытки {% with oob=false %}{% include "task/_attempts_count.html" %}{% endwith %}</label>
+        {% if explained %}<label class="segments__item segments__item--explanation" for="tab-explanation">Разбор</label>{% endif %}
+      </div>
 
-  <section class="task__work{% if not task.code %} card{% endif %}" aria-labelledby="work-title">
-    <h2 id="work-title" class="section-title{% if task.code %} sr-only{% endif %}">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
-    {% if not task.code %}<p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>{% endif %}
-    {% if review.on_review %}<p class="message review-notice" role="status">{{ W.REVIEW_NOTICE }}</p>{% endif %}
-    {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
-    {% if task.type in ('program', 'function', 'fix', 'fill') %}{% include "task/_editor.html" %}
-    {% elif task.type == 'parsons' %}{% include "task/_parsons.html" %}
-    {% elif task.type in ('choice', 'multi') %}{% include "task/_choice.html" %}
-    {% elif task.type == 'match' %}{% include "task/_match.html" %}
-    {% elif task.type == 'predict' %}{% include "task/_predict.html" %}
-    {% elif task.type == 'short' %}{% include "task/_short.html" %}
-    {% endif %}
-    {% if not task.code %}<div id="result" class="result-slot" aria-live="polite"></div>{% endif %}
-    {% include "_rating.html" %}
-  </section>
+      <div class="tabbed__panel tabbed__panel--statement">
+        <div class="prose task__statement">{{ task.statement|markdown }}</div>
+        <p class="task__instruction">{{ W.TASK_INSTRUCTIONS.get(task.type, '') }}</p>
+        {% if task.predict %}{% include "task/_program.html" %}{% endif %}
+        {% if task.code %}{% include "task/_examples.html" %}{% endif %}
+      </div>
 
-  <div class="task__extras">
-    {% if task.explanation and not review.on_review %}
-    <section class="panel panel--success" aria-labelledby="explanation-title">
-      <h2 id="explanation-title" class="panel__title">Разбор</h2>
-      <div class="prose">{{ task.explanation|markdown }}</div>
+      {% if extras %}
+      <div class="tabbed__panel tabbed__panel--hints">
+        {% if task.hints_total %}
+        {% with task_id=task.id, hints=task.hints, hints_total=task.hints_total, fresh=false, oob=false %}{% include "_hints.html" %}{% endwith %}
+        {% endif %}
+        {% if task.solution_available %}
+        {% with task_id=task.id, solution=none, viewed_at=task.progress.solution_viewed_at %}{% include "_solution.html" %}{% endwith %}
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <div class="tabbed__panel tabbed__panel--attempts">
+        {% with oob=false %}{% include "_attempts.html" %}{% endwith %}
+      </div>
+
+      {% if explained %}
+      <div class="tabbed__panel tabbed__panel--explanation">
+        <section class="explanation" aria-labelledby="explanation-title">
+          <h2 id="explanation-title" class="sr-only">Разбор</h2>
+          <div class="prose">{{ task.explanation|markdown }}</div>
+        </section>
+      </div>
+      {% endif %}
     </section>
-    {% endif %}
-    {% if task.hints_total %}
-    {% with task_id=task.id, hints=task.hints, hints_total=task.hints_total, fresh=false %}{% include "_hints.html" %}{% endwith %}
-    {% endif %}
-    {% if task.solution_available %}
-    {% with task_id=task.id, solution=none, viewed_at=task.progress.solution_viewed_at %}{% include "_solution.html" %}{% endwith %}
-    {% endif %}
-    {% include "_attempts.html" %}
+
+    <section class="task__work" aria-labelledby="work-title">
+      <h2 id="work-title" class="sr-only">{% if task.code %}Решение{% else %}Ответ{% endif %}</h2>
+      {% if review.on_review %}<p class="message review-notice" role="status">{{ m.icon('refresh') }}<span>{{ W.REVIEW_NOTICE }}</span></p>{% endif %}
+      {% if task.archived %}{{ m.message(W.CONFLICTS.task_archived, 'info') }}{% endif %}
+      {% if task.type in ('program', 'function', 'fix', 'fill') %}{% include "task/_editor.html" %}
+      {% elif task.type == 'parsons' %}{% include "task/_parsons.html" %}
+      {% else %}
+      <div class="card answer-card">
+        <p class="answer-card__title">Ответ</p>
+        {% if task.type in ('choice', 'multi') %}{% include "task/_choice.html" %}
+        {% elif task.type == 'match' %}{% include "task/_match.html" %}
+        {% elif task.type == 'predict' %}{% include "task/_predict.html" %}
+        {% elif task.type == 'short' %}{% include "task/_short.html" %}
+        {% endif %}
+        <div id="result" class="result-slot" aria-live="polite"></div>
+      </div>
+      {% endif %}
+    </section>
   </div>
 
-  {% if review.on_review or from_review %}
-  <footer class="task__foot">
-    <a class="button" href="/review/next?after={{ task.id }}">Следующее повторение{{ m.icon('arrow') }}</a>
-  </footer>
-  {% elif place.next %}
-  <footer class="task__foot">
-    <a class="button" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }}{{ m.icon('arrow') }}</a>
-  </footer>
-  {% endif %}
+  <div class="task__after">
+    {% include "_rating.html" %}
+    {% if review.on_review or from_review %}
+    <footer class="task__foot">
+      <a class="button" href="/review/next?after={{ task.id }}">Следующее повторение{{ m.icon('arrow') }}</a>
+    </footer>
+    {% elif place.next %}
+    <footer class="task__foot">
+      <a class="button" href="/tasks/{{ place.next.id }}" rel="next">Следующая задача: {{ place.next.title }}{{ m.icon('arrow') }}</a>
+    </footer>
+    {% endif %}
+  </div>
+  {# The tabs' radio buttons belong to this form, so that no other form sends them. #}
+  <form id="tabs" hidden></form>
 </article>
 {% endblock %}

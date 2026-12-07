@@ -1,0 +1,17 @@
+{# Under the code: the result of the latest check, or a run on one's own input. Part of
+   the code form, so the code goes with a run. Context: task. #}
+<div class="output tabbed">
+  <input class="tabbed__radio tabbed__radio--result" type="radio" name="out" id="out-result" form="tabs" checked>
+  <input class="tabbed__radio tabbed__radio--input" type="radio" name="out" id="out-input" form="tabs">
+  <div class="line-tabs">
+    <label class="line-tabs__item line-tabs__item--result" for="out-result">Результат</label>
+    <label class="line-tabs__item line-tabs__item--input" for="out-input">Свой ввод</label>
+  </div>
+  <div class="tabbed__panel tabbed__panel--result">
+    <div id="result" class="result-slot" aria-live="polite"></div>
+    <p class="output__empty">Здесь появится результат проверки.</p>
+  </div>
+  <div class="tabbed__panel tabbed__panel--input">
+    {% include "task/_run.html" %}
+  </div>
+</div>

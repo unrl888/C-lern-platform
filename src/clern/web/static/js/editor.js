@@ -69,7 +69,7 @@ function theme(cm) {
     },
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.7" },
-    ".cm-content, .cm-gutter": { minHeight: "22rem" },
+    ".cm-content, .cm-gutter": { minHeight: "18rem" },
     ".cm-content": { caretColor: "var(--fg)", padding: "0.5rem 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
     ".cm-gutters": {

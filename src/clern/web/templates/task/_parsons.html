@@ -1,6 +1,8 @@
 {# parsons: lines to put in order, by buttons, by keyboard or by dragging. The script keeps
    one hidden `order` field per chosen line. #}
-<form class="work-form" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group data-parsons data-storage-key="clern:parsons:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">
+{% import "_macros.html" as m %}
+<form class="card work-form parsons-card" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group data-parsons data-storage-key="clern:parsons:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">
+  <div class="parsons-card__body">
   <div class="parsons">
     <section class="parsons__column" aria-labelledby="parsons-pool-title">
       <h3 id="parsons-pool-title" class="parsons__title">Строки</h3>
@@ -27,11 +29,12 @@
   <p class="field__help">Кнопки: <kbd>→</kbd> добавить строку, <kbd>↑</kbd> <kbd>↓</kbd> переставить, <kbd>✕</kbd> убрать. Строки можно перетаскивать мышью. Отступы расставятся сами.</p>
   <p class="sr-only" data-parsons-live aria-live="polite"></p>
   <noscript><p class="message message--error">Чтобы собирать программу из строк, нужен JavaScript.</p></noscript>
-  <div class="actions">
-    <button type="submit" class="button button--primary" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">Отправить на проверку</button>
-    <button type="button" class="button button--quiet" data-reset-parsons hidden>Начать заново</button>
-    <span class="kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
   </div>
-  <div id="result" class="result-slot" aria-live="polite"></div>
-  {% include "task/_run.html" %}
+  <div class="editor-card__foot">
+    <button type="button" class="button button--quiet button--small" data-reset-parsons hidden>Начать заново</button>
+    <span class="editor-card__position"></span>
+    <label class="button button--small" for="out-input">{{ m.icon('terminal', 'icon--small') }}Свой ввод</label>
+    <button type="submit" class="button button--primary button--send" data-primary-action hx-post="/tasks/{{ task.id }}/submit" hx-target="#result" hx-params="not stdin">Отправить на проверку<span class="keys" aria-hidden="true">Ctrl ↵</span></button>
+  </div>
+  {% include "task/_output.html" %}
 </form>

@@ -1,14 +1,18 @@
 {# The reference solution, behind a confirmation. Context: task_id, solution (a
    SolutionView once revealed, else none), viewed_at (when it was first viewed, or none). #}
 {% import "_macros.html" as m %}
-<section id="solution" class="panel" aria-labelledby="solution-title"{% if solution %} tabindex="-1" data-focus-me{% endif %}>
-  <h2 id="solution-title" class="panel__title"><span class="panel__tile" aria-hidden="true">{{ m.icon('lock') }}</span>Эталонное решение</h2>
+<section id="solution" class="solution" aria-labelledby="solution-title"{% if solution %} tabindex="-1" data-focus-me{% endif %}>
   {% if solution %}
+  <h2 id="solution-title" class="solution__title">Эталонное решение</h2>
   <p class="muted">Вы впервые открыли решение {{ m.moment(solution.first_viewed_at) }}. Попробуйте потом решить задачу сами, не подглядывая.</p>
   {{ m.code_listing(marked_code(solution.source, []), 'Эталонное решение') }}
   {% else %}
   <details class="confirm">
-    <summary class="confirm__summary">{% if viewed_at %}Показать решение ещё раз{% else %}Показать решение{% endif %}</summary>
+    <summary class="confirm__row">
+      <span class="confirm__tile" aria-hidden="true">{{ m.icon('lock') }}</span>
+      <span class="confirm__text"><span class="solution__title" id="solution-title">Эталонное решение</span> <span class="confirm__note">{% if viewed_at %}Уже открывалось{% else %}Откроется после подтверждения{% endif %}</span></span>
+      <span class="button button--small confirm__button">{% if viewed_at %}Показать ещё раз{% else %}Показать{% endif %}</span>
+    </summary>
     <div class="confirm__body">
       {% if viewed_at %}
       <p>Вы уже открывали решение {{ m.moment(viewed_at) }}.</p>
@@ -16,7 +20,7 @@
       <p>Решение лучше открывать, когда не помогли ни попытки, ни подсказки. Просмотр записывается в статистику.</p>
       {% endif %}
       <form method="post" action="/tasks/{{ task_id }}/solution" hx-post="/tasks/{{ task_id }}/solution" hx-target="#solution" hx-swap="outerHTML" data-busy-group>
-        <button type="submit" class="button button--danger">Да, показать решение</button>
+        <button type="submit" class="button button--danger button--small">Да, показать решение</button>
       </form>
     </div>
   </details>

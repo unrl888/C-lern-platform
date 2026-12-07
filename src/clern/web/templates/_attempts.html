@@ -1,12 +1,10 @@
 {# The latest attempts at a task; refreshed by htmx when a result arrives. Context: task,
    attempts (newest first), review (a TaskReview): on review the list is not shown, an old
-   attempt would give the answer away. #}
+   attempt would give the answer away; oob (sent alone: the counter in the tab comes
+   along). #}
 {% import "_macros.html" as m %}
-<section id="attempts" class="panel" aria-labelledby="attempts-title" hx-get="/tasks/{{ task.id }}/attempts" hx-trigger="clern-attempts-changed from:body" hx-swap="outerHTML">
-  <div class="panel__head">
-    <h2 id="attempts-title" class="panel__title">Ваши попытки</h2>
-    {% if attempts and not review.on_review %}<a class="panel__note" href="/tasks/{{ task.id }}/history">Вся история{% if task.code %}, включая запуски{% endif %}</a>{% endif %}
-  </div>
+<section id="attempts" class="attempts" aria-labelledby="attempts-title" hx-get="/tasks/{{ task.id }}/attempts" hx-trigger="clern-attempts-changed from:body" hx-swap="outerHTML">
+  <h2 id="attempts-title" class="sr-only">Ваши попытки</h2>
   {% if review.on_review %}
   <p class="muted">{{ W.REVIEW_HIDDEN }}</p>
   {% elif attempts %}
@@ -21,7 +19,9 @@
     </li>
     {% endfor %}
   </ol>
+  <p class="attempts__all"><a href="/tasks/{{ task.id }}/history">Вся история попыток{% if task.code %}, включая запуски{% endif %}</a></p>
   {% else %}
   <p class="muted">Попыток пока не было.</p>
   {% endif %}
 </section>
+{% if oob %}{% include "task/_attempts_count.html" %}{% endif %}

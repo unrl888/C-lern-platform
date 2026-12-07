@@ -54,6 +54,7 @@ from ...services.support import (
 )
 from .support import (
     HTMX,
+    Element,
     Factory,
     Page,
     Start,
@@ -364,11 +365,12 @@ async def test_code_task_shows_examples_and_limits(
     seeded: Seeded,
 ) -> None:
     found = await page(client, f"/tasks/{seeded[AVERAGE]}")
-    assert "Пример 1 — равные числа" in found.text
-    assert "2 2 2" in found.text
+    # The examples are a table: a number, the input under the test's name, the output.
+    assert found.find("table", class_="examples__table")
+    assert "1 равные числа 2 2 2" in found.text
     assert "1 2 4" in found.text
     assert "ещё на 3 скрытых тестах" in found.text
-    assert "Время: 1 с на тест" in found.text
+    assert "1 с на тест · 64 МБ памяти" in found.text
     # The starter code is in the editor.
     task = TASKS[AVERAGE]
     assert isinstance(task, ProgramTask)
@@ -386,7 +388,20 @@ async def test_task_navigation(client: httpx.AsyncClient, seeded: Seeded) -> Non
     assert first.find("a", href=f"/tasks/{seeded[FORMAT]}", rel="next")
     last = await page(client, f"/tasks/{seeded[BINARY]}")
     assert last.find("a", href=f"/tasks/{seeded[DIGIT_SUM]}", rel="prev")
-    assert "Урок 3 · задача 4 из 4" in last.text
+    assert not last.find("a", rel="next")
+    assert "4 / 4 — задача 4 из 4 урока 3" in last.text
+    # The lesson as a strip of cells, the open task marked.
+    cells = last.find("a", class_="cell")
+    assert [cell.attrs["href"] for cell in cells] == [
+        f"/tasks/{seeded[name]}" for name in ALL_TASKS[8:]
+    ]
+    (here,) = last.find("a", class_="cell--current")
+    assert (here.attrs["href"], here.attrs["aria-current"]) == (f"/tasks/{seeded[BINARY]}", "page")
+    # Where the task is: the lessons, then its lesson.
+    crumbs = [link.attrs["href"] for link in last.find("a") if "/courses/" in link.attrs["href"]]
+    assert crumbs[0] == f"/courses/{seeded.course_id}"
+    assert crumbs[1].startswith(f"/courses/{seeded.course_id}?lesson=")
+    assert last.find("a", class_="menu__link", href="/courses", aria_current="true")
 
 
 async def test_opening_a_task_is_recorded(
@@ -733,6 +748,90 @@ async def test_refused_answers_are_explained(
 # --------------------------------------------------------------------------------------
 
 
+def tabs(found: Page) -> list[str]:
+    """The tabs of the task's card, as their labels name them."""
+    return [
+        element.attrs["for"].removeprefix("tab-")
+        for element in found.find("label", class_="segments__item")
+    ]
+
+
+def open_tab(found: Page) -> str:
+    """The tab of the task's card that starts open."""
+    (radio,) = found.find("input", type="radio", name="side", checked="")
+    return radio.attrs["id"].removeprefix("tab-")
+
+
+async def test_the_tabs_of_a_task(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    average = seeded[AVERAGE]
+    found = await page(client, f"/tasks/{average}")
+    # Radio buttons and their labels: they work without JavaScript. The radios belong to
+    # a form of their own, so they are never posted with an answer.
+    assert tabs(found) == ["statement", "hints", "attempts"]
+    radios = found.find("input", type="radio", name="side")
+    assert [radio.attrs["id"] for radio in radios] == ["tab-statement", "tab-hints", "tab-attempts"]
+    assert {radio.attrs["form"] for radio in radios} == {"tabs"}
+    (form,) = found.find("form", id="tabs")
+    assert "hidden" in form.attrs
+    assert "action" not in form.attrs
+    for name in ("statement", "hints", "attempts"):
+        assert len(found.find("div", class_=f"tabbed__panel--{name}")) == 1, name
+    assert found.find("section", id="hints")
+    assert found.find("section", id="solution")
+    assert found.find("section", id="attempts")
+    # The output under the editor has two tabs of its own: the result and a run.
+    output = found.find("input", type="radio", name="out")
+    assert [radio.attrs["id"] for radio in output] == ["out-result", "out-input"]
+    assert "checked" in output[0].attrs
+    assert found.find("div", id="result", class_="result-slot")
+    assert found.find("div", id="run-result", class_="result-slot")
+    assert "Здесь появится результат проверки." in found.text
+
+    # `?tab=` says which tab starts open; anything else is the statement.
+    assert open_tab(await page(client, f"/tasks/{average}?tab=attempts")) == "attempts"
+    assert open_tab(await page(client, f"/tasks/{average}?tab=hints")) == "hints"
+    for tab in ("statement", "explanation", "Hints", "x"):
+        assert open_tab(await page(client, f"/tasks/{average}?tab={tab}")) == "statement", tab
+
+    # A question without hints has no such tab, whatever the address says.
+    terms = seeded[FUNCTION_TERMS]
+    assert not TASKS[FUNCTION_TERMS].hints
+    found = await page(client, f"/tasks/{terms}?tab=hints")
+    assert tabs(found) == ["statement", "attempts"]
+    assert open_tab(found) == "statement"
+    assert not found.find("input", type="radio", name="out")
+
+    # Once the task is solved its explanation gets a tab.
+    rsum = seeded[RECURSIVE_SUM]
+    assert "explanation" not in tabs(await page(client, f"/tasks/{rsum}"))
+    await post_form(client, f"/tasks/{rsum}/answer", {"text": "10"})
+    found = await page(client, f"/tasks/{rsum}")
+    assert tabs(found)[-1] == "explanation"
+    assert found.find("div", class_="tabbed__panel--explanation")
+    assert "Попытки 1" in found.text
+
+
+async def test_the_attempts_come_back_with_their_counter(
+    client: httpx.AsyncClient, seeded: Seeded
+) -> None:
+    rsum = seeded[RECURSIVE_SUM]
+    found = await page(client, f"/tasks/{rsum}")
+    (counter,) = found.find("span", id="attempts-count")
+    assert "hx-swap-oob" not in counter.attrs
+    assert "Попыток пока не было." in found.text
+    await post_form(client, f"/tasks/{rsum}/answer", {"text": "9"})
+    await post_form(client, f"/tasks/{rsum}/answer", {"text": "10"})
+    fragment = await client.get(f"/tasks/{rsum}/attempts", headers=HTMX)
+    shown = parse(fragment.text)
+    assert shown.find("section", id="attempts")
+    assert len(shown.find("a", class_="attempt__link")) == 2
+    (counter,) = shown.find("span", id="attempts-count", hx_swap_oob="true")
+    assert "segments__meta" in counter.attrs["class"]
+    assert shown.text.endswith("2")
+
+
 async def test_hints_one_by_one(
     client: httpx.AsyncClient,
     seeded: Seeded,
@@ -741,23 +840,34 @@ async def test_hints_one_by_one(
     hints = TASKS[AVERAGE].hints
     assert len(hints) == 2
     before = await page(client, f"/tasks/{seeded[AVERAGE]}")
-    assert "0 из 2" in before.text
+    # The hints are behind their tab, which counts the open ones.
+    assert tabs(before) == ["statement", "hints", "attempts"]
+    assert open_tab(before) == "statement"
+    assert "Подсказки 0/2 открыто" in before.text
+    assert "Показать подсказку 1 из 2" in before.text
+    assert not before.find(hx_swap_oob="true")
 
+    # Without htmx the page comes back with the tab of the hints open.
     response = await post_form(client, f"/tasks/{seeded[AVERAGE]}/hints")
     assert response.status_code == 303
-    assert response.headers["location"] == f"/tasks/{seeded[AVERAGE]}#hints"
-    after = await page(client, f"/tasks/{seeded[AVERAGE]}")
+    assert response.headers["location"] == f"/tasks/{seeded[AVERAGE]}?tab=hints#hints"
+    after = await page(client, f"/tasks/{seeded[AVERAGE]}?tab=hints")
+    assert open_tab(after) == "hints"
     assert hints[0] in after.text
-    assert "1 из 2" in after.text
+    assert "Подсказки 1/2 открыто" in after.text
     assert "Поделите на" not in after.text  # the second hint is still hidden
 
+    # With htmx the hints come back alone, and the counter of their tab with them.
     fragment = await post_form(client, f"/tasks/{seeded[AVERAGE]}/hints", htmx=True)
     assert fragment.status_code == 200
     shown = parse(fragment.text)
     assert "Поделите на" in shown.text
-    assert "2 из 2" in shown.text
+    assert "Открыты все подсказки: 2 из 2." in shown.text
     assert shown.find("li", class_="hint", tabindex="-1")  # the new one takes focus
     assert not shown.find("button")  # nothing left to reveal
+    (counter,) = shown.find("span", id="hints-count", hx_swap_oob="true")
+    assert "segments__meta" in counter.attrs["class"]
+    assert "2/2 открыто" in shown.text
     kinds = await event_kinds(session_factory)
     assert kinds.count("hint_revealed") == 2
 
@@ -771,7 +881,11 @@ async def test_solution_behind_a_confirmation(
     assert isinstance(spec, ProgramTask)
     marker = "(a + b + c) / 3.0;"
     task_page = await page(client, f"/tasks/{seeded[AVERAGE]}")
-    assert "Показать решение" in task_page.text
+    # Under the hints, behind a confirmation.
+    (fold,) = task_page.find("details", class_="confirm")
+    assert "open" not in fold.attrs
+    assert "Эталонное решение Откроется после подтверждения" in task_page.text
+    assert "Да, показать решение" in task_page.text
     assert marker not in task_page.text
     confirm = await page(client, f"/tasks/{seeded[AVERAGE]}/solution")
     assert marker not in confirm.text
@@ -801,6 +915,15 @@ async def test_no_solution_for_questions(client: httpx.AsyncClient, seeded: Seed
 # --------------------------------------------------------------------------------------
 # Rating
 # --------------------------------------------------------------------------------------
+
+
+def chosen_marks(found: Page) -> list[Element]:
+    """The marks of the rating that are chosen (the tabs are radio buttons too)."""
+    return [
+        radio
+        for radio in found.find("input", type="radio", checked="")
+        if radio.attrs["name"] in ("difficulty", "usefulness")
+    ]
 
 
 async def test_rating_appears_once_the_task_is_worked_on(
@@ -847,7 +970,7 @@ async def test_rating_without_javascript(
     assert form.attrs["method"] == "post"
     assert len(solved.find("input", type="radio", name="difficulty")) == 3
     assert len(solved.find("input", type="radio", name="usefulness")) == 3
-    assert not solved.find("input", type="radio", checked="")
+    assert not chosen_marks(solved)
 
     response = await post_form(
         client,
@@ -857,7 +980,7 @@ async def test_rating_without_javascript(
     assert response.status_code == 303
     assert response.headers["location"] == f"/tasks/{task_id}#rating"
     rated = await page(client, f"/tasks/{task_id}")
-    (checked,) = rated.find("input", type="radio", checked="")
+    (checked,) = chosen_marks(rated)
     assert (checked.attrs["name"], checked.attrs["value"]) == ("difficulty", "hard")
     assert rated.find("details", class_="rating__comment", open="")
     assert "Задача на рекурсию" in rated.text

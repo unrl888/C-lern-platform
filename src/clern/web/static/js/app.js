@@ -193,9 +193,47 @@ async function mountEditors() {
   }
 }
 
+// -- Tabs ---------------------------------------------------------------------------------
+//
+// Tabs are radio buttons and work by themselves. Here: what was asked for comes into view
+// (a check opens "Результат", a run "Свой ввод"), and the tab of one's own input puts the
+// cursor into the input.
+
+const OUTPUT_TABS = { result: "out-result", "run-result": "out-input" };
+
+function choose(id) {
+  const radio = document.getElementById(id);
+  if (radio instanceof HTMLInputElement) radio.checked = true;
+}
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const target = event.detail.target;
+  if (target instanceof Element && target.id in OUTPUT_TABS) choose(OUTPUT_TABS[target.id]);
+});
+
+document.addEventListener("change", (event) => {
+  const radio = event.target;
+  if (!(radio instanceof HTMLInputElement) || radio.id !== "out-input" || !radio.checked) return;
+  const input = document.getElementById("stdin");
+  if (input) input.focus({ preventScroll: true });
+});
+
+// -- Addresses ----------------------------------------------------------------------------
+//
+// A link that replaces a part of the page (a lesson's tile) leaves its address in the
+// address bar, so that reloading the page shows the same thing.
+
+document.addEventListener("htmx:afterRequest", (event) => {
+  const link = event.detail.elt;
+  if (!event.detail.successful || !(link instanceof HTMLAnchorElement)) return;
+  if (link.hasAttribute("data-address")) {
+    window.history.replaceState(window.history.state, "", link.getAttribute("href"));
+  }
+});
+
 // -- Folded sections ----------------------------------------------------------------------
 //
-// A link to a folded section (a lesson on the course page) opens it.
+// A link to a folded section opens it.
 
 function openTarget() {
   const id = decodeURIComponent(window.location.hash.slice(1));

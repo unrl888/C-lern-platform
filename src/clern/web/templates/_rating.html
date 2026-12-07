@@ -25,9 +25,9 @@
 {% else %}
 {% set r = task.rating %}
 {% set solved = task.progress.status == 'solved' %}
-<section id="rating" class="rating{% if not solved %} rating--folded{% endif %}" aria-labelledby="rating-title"{% if not solved %} hx-get="/tasks/{{ task.id }}/rating" hx-trigger="clern-task-solved from:body" hx-swap="outerHTML"{% endif %}>
+<section id="rating" class="card rating{% if not solved %} rating--folded{% endif %}" aria-labelledby="rating-title"{% if not solved %} hx-get="/tasks/{{ task.id }}/rating" hx-trigger="clern-task-solved from:body" hx-swap="outerHTML"{% endif %}>
   {% if not solved %}<details class="rating__fold">
-  <summary class="rating__summary confirm__summary" id="rating-title">{% if r %}Ваша оценка задачи{% else %}Оценить задачу{% endif %}</summary>
+  <summary class="rating__summary" id="rating-title">{% if r %}Ваша оценка задачи{% else %}Оценить задачу{% endif %}</summary>
   {% else %}
   <h2 class="rating__title" id="rating-title">Как вам задача?</h2>
   {% endif %}
