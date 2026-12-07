@@ -15,24 +15,36 @@
 </head>
 <body>
 {% import "_macros.html" as m %}
+{# The menu marks the section the page belongs to: `menu` when the page names it, else by
+   the address. review_due (tasks due for review today) and week (charts.WeekStrip) come
+   with every full page; error pages are rendered without them. #}
+{% set path = request.url.path %}
+{% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
+{% set due = review_due if review_due is defined else 0 %}
 <a class="skip-link" href="#main">Перейти к содержимому</a>
-<header class="site-header">
-  <div class="site-header__inner wrap">
-    <a class="brand" href="/" aria-label="clern — на главную">{{ m.logo() }}clern</a>
-    {% block crumbs %}{% endblock %}
-    {# review_due: tasks due for review today; error pages are rendered without it. #}
-    {% set due = review_due if review_due is defined else 0 %}
-    <nav class="site-nav" aria-label="Разделы">
-      <a class="site-nav__link" href="/review"{% if request.url.path == '/review' %} aria-current="page"{% endif %}>{{ m.icon('repeat') }}{{ W.NAV_REVIEW }}{% if due %} <span class="site-nav__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a>
-      <a class="site-nav__link" href="/stats"{% if request.url.path == '/stats' %} aria-current="page"{% endif %}>{{ m.icon('chart') }}{{ W.NAV_STATS }}</a>
+<div class="shell{% block shell_class %}{% endblock %}">
+  <aside class="sidebar" aria-label="Главное меню">
+    <a class="brand" href="/" aria-label="clern — на главную">{{ m.logo() }}<span class="brand__name">clern</span></a>
+    <nav class="menu" aria-label="Разделы">
+      <ul class="menu__list">
+        {% for key, href, icon, label in (('today', '/', 'sun', W.NAV_TODAY), ('lessons', '/courses', 'grid', W.NAV_LESSONS), ('review', '/review', 'refresh', W.NAV_REVIEW), ('profile', '/stats', 'user', W.NAV_STATS)) %}
+        <li><a class="menu__link" href="{{ href }}"{% if section == key %} aria-current="{{ 'page' if path == href else 'true' }}"{% endif %}>{{ m.icon(icon) }}<span class="menu__label">{{ label }}</span>{% if key == 'review' and due %} <span class="menu__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a></li>
+        {% endfor %}
+      </ul>
     </nav>
-  </div>
-</header>
-<main id="main" class="{% block main_class %}wrap{% endblock %}" tabindex="-1">
+    {% if week is defined %}
+    <div class="streak">
+      <p class="streak__head"><span>Серия</span> <span><span class="streak__number">{{ week.streak }}</span> {{ P.plural(week.streak, 'день', 'дня', 'дней') }}</span></p>
+      <div class="week" aria-hidden="true">{% for day in week.days %}<span class="cell cell--fluid{% if day.level %} cell--l{{ day.level }}{% endif %}" title="{{ day.title }}"></span>{% endfor %}</div>
+      <div class="week week--names" aria-hidden="true">{% for name in W.WEEKDAYS %}<span>{{ name }}</span>{% endfor %}</div>
+      <span class="sr-only">На этой неделе: {{ P.count(week.attempts, 'проверка', 'проверки', 'проверок') }}</span>
+    </div>
+    {% endif %}
+  </aside>
+  <main id="main" class="page{% block main_class %}{% endblock %}" tabindex="-1">
+{% block crumbs %}{% endblock %}
 {% block content %}{% endblock %}
-</main>
-<footer class="site-footer">
-  <div class="wrap">clern · практика по языку C</div>
-</footer>
+  </main>
+</div>
 </body>
 </html>

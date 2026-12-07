@@ -74,8 +74,11 @@ def plain(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+MENU = ["/", "/courses", "/review", "/stats"]
+
+
 def nav(found: Page) -> list[str]:
-    return [element.attrs["href"] for element in found.find("a", class_="site-nav__link")]
+    return [element.attrs["href"] for element in found.find("a", class_="menu__link")]
 
 
 def review_lines(found: Page) -> list[str]:
@@ -93,9 +96,9 @@ def review_lines(found: Page) -> list[str]:
 
 async def test_the_review_page_with_nothing_scheduled(client: httpx.AsyncClient) -> None:
     found = await page(client, "/review")
-    assert nav(found) == ["/review", "/stats"]
-    assert found.find("a", class_="site-nav__link", href="/review", aria_current="page")
-    assert not found.find(class_="site-nav__count")
+    assert nav(found) == MENU
+    assert found.find("a", class_="menu__link", href="/review", aria_current="page")
+    assert not found.find(class_="menu__count")
     assert "Повторять пока нечего" in found.text
     assert not found.find(class_="review-upcoming")
     assert not found.find("li", class_="day")  # no calendar without a schedule
@@ -122,7 +125,7 @@ async def test_the_review_queue(
     tomorrow = today() + timedelta(days=1)
     assert plain(f"Следующее повторение — завтра, {day_label(tomorrow, today())}.") in found.text
     assert plain(W.review_upcoming(2, 2)) in found.text
-    assert not found.find(class_="site-nav__count")
+    assert not found.find(class_="menu__count")
     # The calendar: four weeks from this Monday, today marked, tomorrow's topics counted.
     cells = found.find("li", class_="day")
     assert len(cells) == 28
@@ -161,11 +164,24 @@ async def test_the_review_queue(
     assert now.attrs["title"] == f"Сегодня, {day_label(today(), today())}: {W.topics(2)}"
     assert "output" not in found.text
     assert "recursion" not in found.text
-    assert found.find(class_="site-nav__count")
+    assert found.find(class_="menu__count")
     assert "Повторение 2 задачи на сегодня" in found.text
 
     course = await page(client, f"/courses/{seeded.course_id}")
     assert "Повторение 2 задачи на сегодня" in course.text
+
+    # The first page plans the day with them: the tasks, and the topics they refresh.
+    first = await page(client, "/")
+    assert "и повторить две задачи" in first.text
+    assert "Повторение — по двум темам, которые пора освежить." in first.text
+    assert "Две темы пора освежить" in first.text
+    assert first.find("a", class_="button", href="/review")
+    assert first.find("a", class_="button", href="/review/next")
+    names = first.find("span", class_="topic-list__name")
+    assert len(names) == 2
+    assert first.text.count("ступень 2 из 5") == 2
+    assert "и ещё" not in first.text
+    assert "Все темы расписания — на сегодня" in first.text
 
     assert await location(client, "/review/next") == f"/tasks/{fmt}?from=review"
     assert await location(client, f"/review/next?after={fmt}") == f"/tasks/{rsum}?from=review"
@@ -189,13 +205,13 @@ async def test_the_header_links_are_on_every_page(
     await schedule_concepts(session_factory, seeded.course_id, 1, today(), "recursion")
     for url in (f"/courses/{seeded.course_id}", f"/tasks/{seeded[BINARY]}", "/review"):
         found = await page(client, url)
-        assert nav(found) == ["/review", "/stats"], url
+        assert nav(found) == MENU, url
         assert "Повторение 1 задача на сегодня" in found.text, url
     # Error pages have the links, without the number.
     for url in ("/no/such/page", "/tasks/999999", "/submissions/999999"):
         found = await page(client, url, 404)
-        assert nav(found) == ["/review", "/stats"], url
-        assert not found.find(class_="site-nav__count"), url
+        assert nav(found) == MENU, url
+        assert not found.find(class_="menu__count"), url
 
 
 # --------------------------------------------------------------------------------------

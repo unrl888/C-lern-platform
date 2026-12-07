@@ -56,6 +56,7 @@ from .support import (
     HTMX,
     Factory,
     Page,
+    Start,
     page,
     parse,
     post_form,
@@ -121,99 +122,205 @@ async def mark_solved(factory: Factory, *names: str, seeded: Seeded) -> None:
 # --------------------------------------------------------------------------------------
 
 
-async def test_home_goes_to_the_current_lesson_of_the_only_course(
+def menu(found: Page) -> list[str]:
+    return [element.attrs["href"] for element in found.find("a", class_="menu__link")]
+
+
+async def test_the_first_page_is_the_plan_for_today(
     client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
 ) -> None:
     first, second, _ = await lesson_ids(session_factory)
-    response = await client.get("/")
-    assert response.status_code == 303
-    assert response.headers["location"] == f"/courses/{seeded.course_id}#lesson-{first}"
+    course = f"/courses/{seeded.course_id}"
+    found = await page(client, "/")
+    assert menu(found) == ["/", "/courses", "/review", "/stats"]
+    assert found.find("a", class_="menu__link", href="/", aria_current="page")
+    assert any("img/dusk.svg" in image.attrs["src"] for image in found.find("img"))
+    # Nothing attempted: the first lesson is to be started with its first task.
+    assert "Привет" in found.text
+    assert "Начать урок 1" in found.text
+    assert "В уроке 4 задачи." in found.text
+    assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    assert found.find("a", class_="next-row", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    assert found.find("a", href=f"{course}?lesson={first}")
+    assert "0 из 4 решено" in found.text
+    assert f"Дальше · задача 1 {TASKS[ALL_TASKS[0]].title}" in found.text
+    assert "Сегодня повторять нечего" in found.text
+    assert "Темы появятся здесь через день после первой решённой задачи." in found.text
+    assert "0 дней подряд" in found.text
+    assert "На этой неделе проверок ещё не было" in found.text
+    assert "Повторений в расписании пока нет" in found.text
+    assert len(found.find("span", class_="cell--today")) == 1
 
+    # The first lesson closed: the second one is next.
     await mark_solved(session_factory, *ALL_TASKS[:4], seeded=seeded)
-    response = await client.get("/")
-    assert response.headers["location"] == f"/courses/{seeded.course_id}#lesson-{second}"
+    found = await page(client, "/")
+    assert "Начать урок 2" in found.text
+    assert found.find("a", href=f"{course}?lesson={second}")
+    assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[4]]}")
 
-    # Every lesson closed: the course page from the top.
+    # Every lesson closed: nothing to go on with.
     await mark_solved(session_factory, *ALL_TASKS[4:], seeded=seeded)
-    response = await client.get("/")
+    found = await page(client, "/")
+    assert "На сегодня всё сделано" in found.text
+    assert "Все уроки закрыты. Повторять сегодня нечего." in found.text
+    assert "Решено 12 из 12 задач" in found.text
+    assert not found.find("a", class_="button--primary")
+    assert found.find("a", class_="button", href=course)
+
+
+async def test_the_first_page_once_the_day_has_begun(
+    client: httpx.AsyncClient, seeded: Seeded
+) -> None:
+    await post_form(client, f"/tasks/{seeded[FORMAT]}/answer", {"option": "0"})
+    found = await page(client, "/")
+    assert "Закончить урок 1" in found.text
+    assert "В уроке осталось 3 задачи." in found.text
+    assert "Продолжить урок" in found.text
+    assert "1 из 4 решено" in found.text
+    # The first task not solved yet is the next one.
+    assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    # The week, in the menu and on the page: one attempt today, the first day of a streak.
+    assert "Серия 1 день" in found.text
+    assert "1 день подряд" in found.text
+    assert "1 проверка за неделю, сегодня 1" in found.text
+    (cell,) = found.find("span", class_="cell--today")
+    assert "cell--l1" in cell.attrs["class"]
+    assert "верно — 1" in cell.attrs["title"]
+    # What is solved today comes back tomorrow.
+    assert "Ближайшее повторение — завтра." in found.text
+    assert "Дальше: завтра 1 тема" in found.text
+
+
+@pytest.mark.usefixtures("session_factory")  # an empty database
+async def test_the_first_page_without_a_course(start: Start) -> None:
+    async with start() as client:
+        found = await page(client, "/")
+        assert "Курсов пока нет" in found.text
+        assert menu(found) == ["/", "/courses", "/review", "/stats"]
+        lessons = await page(client, "/courses")
+    assert "Курсов пока нет" in lessons.text
+
+
+async def test_the_only_course_opens_at_once(client: httpx.AsyncClient, seeded: Seeded) -> None:
+    response = await client.get("/courses")
+    assert response.status_code == 303
     assert response.headers["location"] == f"/courses/{seeded.course_id}"
 
 
-async def test_home_lists_several_courses(
+async def test_several_courses_are_listed(
     client: httpx.AsyncClient,
     seeded: Seeded,
     session_factory: Factory,
 ) -> None:
     async with session_factory() as session, session.begin():
         session.add(db.Course(slug="second", title="Второй курс", description=None, std="c99"))
-    found = await page(client, "/")
+    found = await page(client, "/courses")
+    assert found.find("a", class_="menu__link", href="/courses", aria_current="page")
     assert "Демо-курс" in found.text
     assert "Второй курс" in found.text
     assert found.find("a", href=f"/courses/{seeded.course_id}")
     first = (await lesson_ids(session_factory))[0]
-    (link,) = found.find("a", href=f"/courses/{seeded.course_id}#lesson-{first}")
-    assert link.attrs["href"].endswith(f"#lesson-{first}")
+    assert found.find("a", href=f"/courses/{seeded.course_id}?lesson={first}")
     assert "К текущему уроку" in found.text
     assert "закрыто 0" in found.text
 
 
-async def test_course_page(client: httpx.AsyncClient, seeded: Seeded) -> None:
-    found = await page(client, f"/courses/{seeded.course_id}")
-    for name in ALL_TASKS:
-        assert TASKS[name].title in found.text
-        assert found.find("a", href=f"/tasks/{seeded[name]}")
-    for words in ("Программа", "Заполнить пропуски", "Собрать из строк", "Сопоставление"):
-        assert words in found.text
-    assert "0 из 12 задач решено" in found.text.replace("\xa0", " ")
+def tiles(found: Page, state: str | None = None) -> list[str]:
+    """The ids of the lessons' tiles, all of them or those in `state`."""
+    class_ = "tile" if state is None else f"tile--{state}"
+    return [element.attrs["id"] for element in found.find("a", class_=class_)]
+
+
+async def test_course_page(
+    client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
+) -> None:
+    course = f"/courses/{seeded.course_id}"
+    lessons = await lesson_ids(session_factory)
+    found = await page(client, course)
+    assert found.find("a", class_="menu__link", href="/courses", aria_current="true")
+    # A tile per lesson; it opens its lesson in place, and by a plain link without htmx.
+    assert tiles(found) == [f"lesson-{lesson}" for lesson in lessons]
+    for lesson in lessons:
+        (tile,) = found.find("a", id=f"lesson-{lesson}")
+        assert tile.attrs["href"] == tile.attrs["hx-get"] == f"{course}?lesson={lesson}"
+        assert (tile.attrs["hx-target"], tile.attrs["hx-select"]) == ("#lessons", "#lessons")
+        assert "data-address" in tile.attrs
+    assert found.find("div", id="lessons")
+    assert "0 из 12 задач" in found.text
+    assert "уроков закрыто: 0 из 3" in found.text
     assert found.find("svg", class_="meter")
-    # A cell per task in the lessons' rows, none of them coloured yet.
-    assert len(found.find("span", class_="cell--untouched")) == 12
+    assert W.LESSON_CLOSED_AT.replace("\xa0", " ") in found.text
+    # The lesson that is open lists its tasks; the others are behind their tiles.
+    for name in ALL_TASKS[:4]:
+        assert TASKS[name].title in found.text
+        assert found.find("a", class_="task-row", href=f"/tasks/{seeded[name]}")
+    for name in ALL_TASKS[4:]:
+        assert TASKS[name].title not in found.text
+    for words in ("Программа", "Заполнить пропуски", "Что выведет программа"):
+        assert words in found.text
+    # A cell per task in the tiles and in the open lesson, none of them coloured yet.
+    assert len(found.find("span", class_="cell--untouched")) == 12 + 4
     assert len(found.find("span", class_="cell--first")) == 1  # the legend's
+
+    found = await page(client, f"{course}?lesson={lessons[1]}")
+    assert tiles(found, "open") == [f"lesson-{lessons[1]}"]
+    for name in ALL_TASKS[4:8]:
+        assert found.find("a", class_="task-row", href=f"/tasks/{seeded[name]}")
+    assert not found.find("a", class_="task-row", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    assert "Собрать из строк" in found.text
+    # Not a lesson of the course, not a number: the current lesson.
+    for lesson in ("999999", "abc", "-1", "99999999999999999999"):
+        found = await page(client, f"{course}?lesson={lesson}")
+        assert tiles(found, "open") == [f"lesson-{lessons[0]}"], lesson
 
 
 async def test_course_page_shows_closed_and_current_lessons(
     client: httpx.AsyncClient, seeded: Seeded, session_factory: Factory
 ) -> None:
     first, second, _ = await lesson_ids(session_factory)
-    found = await page(client, f"/courses/{seeded.course_id}")
-    text = found.text.replace("\xa0", " ")
-    assert W.MASTERY_NOTE.replace("\xa0", " ") in text
-    assert "Закрыто уроков: 0 из 3" in text
+    course = f"/courses/{seeded.course_id}"
+    found = await page(client, course)
     # The current lesson is the one that starts open; the button leads to its first task.
-    (current,) = found.find("details", class_="lesson--current")
-    assert current.attrs["id"] == f"lesson-{first}"
-    assert [lesson.attrs["id"] for lesson in found.find("details", open="")] == [f"lesson-{first}"]
+    assert tiles(found, "current") == tiles(found, "open") == [f"lesson-{first}"]
+    assert found.find("a", class_="tile--open", aria_current="true")
+    assert tiles(found, "fresh") == tiles(found)[1:]
+    assert not tiles(found, "closed")
     assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
-    assert "Продолжить урок 1" in text
-    assert "Чтобы закрыть урок, решите ещё 4 задачи: нужно 4 из 4." in text
-    assert not found.find("details", class_="lesson--closed")
+    assert "Урок 1 · текущий" in found.text
+    assert "Начать · задача 1" in found.text
+    assert "Чтобы закрыть урок, решите ещё 4 задачи: нужно 4 из 4." in found.text
 
     # 3 of 4 is 75 %: still open, one task to go.
     await mark_solved(session_factory, *ALL_TASKS[:3], seeded=seeded)
-    found = await page(client, f"/courses/{seeded.course_id}")
-    assert "решите ещё 1 задачу: нужно 4 из 4" in found.text.replace("\xa0", " ")
-    # Solved without a miss before: the brighter cell. The button skips what is solved.
-    assert len(found.find("span", class_="cell--first")) == 3 + 1  # and the legend's
+    found = await page(client, course)
+    assert "решите ещё 1 задачу: нужно 4 из 4" in found.text
+    # Solved without a miss before: the brighter cell, in the tile and in the list of
+    # tasks. The button skips what is solved.
+    assert len(found.find("span", class_="cell--first")) == 3 + 3 + 1  # and the legend's
     assert found.find("a", class_="button--primary", href=f"/tasks/{seeded[ALL_TASKS[3]]}")
+    assert "Продолжить · задача 4" in found.text
 
     await mark_solved(session_factory, ALL_TASKS[3], seeded=seeded)
-    found = await page(client, f"/courses/{seeded.course_id}")
-    text = found.text.replace("\xa0", " ")
-    (closed,) = found.find("details", class_="lesson--closed")
-    assert closed.attrs["id"] == f"lesson-{first}"
-    (current,) = found.find("details", class_="lesson--current")
-    assert current.attrs["id"] == f"lesson-{second}"
-    assert [lesson.attrs["id"] for lesson in found.find("details", open="")] == [f"lesson-{second}"]
-    assert "Урок закрыт" in text
-    assert "Продолжить урок 2" in text
-    assert "Закрыто уроков: 1 из 3" in text
+    found = await page(client, course)
+    assert tiles(found, "closed") == [f"lesson-{first}"]
+    assert tiles(found, "current") == tiles(found, "open") == [f"lesson-{second}"]
+    assert "Урок 2 · текущий" in found.text
+    assert "уроков закрыто: 1 из 3" in found.text
+    # A closed lesson stays open to read: no goal, the way in is its first task.
+    found = await page(client, f"{course}?lesson={first}")
+    assert tiles(found, "open") == [f"lesson-{first}"]
+    assert "Урок 1 · закрыт" in found.text
+    assert "Чтобы закрыть урок" not in found.text
+    assert found.find("a", class_="button", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
+    assert "Открыть урок" in found.text
+    assert not found.find("a", class_="button--primary")
 
     await mark_solved(session_factory, *ALL_TASKS[4:], seeded=seeded)
-    found = await page(client, f"/courses/{seeded.course_id}")
-    assert len(found.find("details", class_="lesson--closed")) == 3
-    assert not found.find("details", class_="lesson--current")
-    assert not found.find("details", open="")
-    assert "Все уроки закрыты" in found.text
+    found = await page(client, course)
+    assert len(tiles(found, "closed")) == 3
+    assert not tiles(found, "current")
+    assert tiles(found, "open") == [f"lesson-{first}"]
+    assert "уроков закрыто: 3 из 3" in found.text
 
 
 async def test_every_task_type_renders(client: httpx.AsyncClient, seeded: Seeded) -> None:

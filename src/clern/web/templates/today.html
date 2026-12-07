@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{# The first page: the day's plan, then the lesson to go on with, today's review and the
+   week so far. Context: stats (CourseStats), queue (ReviewQueue), lesson (the current
+   outline.LessonCard or none), due_topics (TopicStats due today), topics_shown, boxes,
+   coming (the nearest days of the review schedule, in words), learner (a name or ''). #}
+{% block title %}{{ W.NAV_TODAY }}{% endblock %}
+{% block content %}
+{% set course = stats.course %}
+{% set due = queue.items|length %}
+{# Every topic due today is named, also one whose tasks were attempted just now. #}
+{% set topics_due = queue.due if due else 0 %}
+{% set started = lesson is not none and (lesson.lesson.solved or lesson.attempted) %}
+<header class="page-head">
+  <p class="eyebrow">{{ P.weekday(stats.today) }}</p>
+  <h1>{{ W.NAV_TODAY }}</h1>
+</header>
+
+{% if not course %}
+<div class="empty-state">
+  {{ m.cells_art('000000000') }}
+  <p><strong>Курсов пока нет.</strong></p>
+  <p class="muted">Импортируйте курс командой <code>uv run python -m clern.content import &lt;каталог&gt;</code>, например <code>examples/demo</code>.</p>
+</div>
+{% else %}
+<section class="card hero" aria-label="План на сегодня">
+  <div class="hero__text">
+    <div>
+      <p class="hero__hello">Привет{% if learner %}, {{ learner }}{% endif %}</p>
+      <h2 class="hero__plan">{{ W.today_plan(lesson.number if lesson else none, started, due) }}</h2>
+      <p class="hero__details">{{ W.today_details(lesson.left if lesson else none, started, topics_due) }}</p>
+    </div>
+    <div class="hero__actions">
+      {% if lesson and lesson.next %}
+      <a class="button button--primary" href="/tasks/{{ lesson.next.id }}">{{ m.icon('play', 'icon--solid icon--small') }}{{ 'Продолжить урок' if started else 'Начать урок' }}</a>
+      {% endif %}
+      {% if due %}
+      <a class="button{% if not lesson %} button--primary{% endif %}" href="/review">{{ m.icon('refresh') }}Повторение · {{ due }}</a>
+      {% endif %}
+      {% if not lesson and not due %}
+      <a class="button" href="/courses/{{ course.id }}">{{ m.icon('grid') }}Все уроки</a>
+      {% endif %}
+    </div>
+    <p class="motto">{{ W.MOTTO[0] }}<span class="motto__star" aria-hidden="true">✦</span>{{ W.MOTTO[1] }}</p>
+  </div>
+  <div class="hero__picture"><img src="{{ static('img/dusk.svg') }}" alt="" width="600" height="340"></div>
+</section>
+
+<div class="today">
+  <section class="card today-card" aria-labelledby="today-lesson">
+    {% if lesson %}
+    <div class="today-card__head"><p class="today-card__label">{{ 'Продолжить урок' if started else 'Следующий урок' }}</p><span class="pill pill--accent">{{ W.LESSON_STATES.current }}</span></div>
+    <h2 id="today-lesson" class="today-card__title"><a href="/courses/{{ course.id }}?lesson={{ lesson.lesson.id }}">Урок {{ lesson.number }}. {{ lesson.lesson.title }}</a></h2>
+    <div class="today-card__progress">
+      <span class="cells today-card__cells" aria-hidden="true">{% for task in lesson.lesson.tasks %}<span class="cell cell--big cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
+      <span class="today-card__count">{{ lesson.lesson.solved }} из {{ lesson.lesson.tasks|length }} решено{% if lesson.attempted %}<br>{{ lesson.attempted }} с попытками{% endif %}</span>
+    </div>
+    {% if lesson.next %}
+    <a class="next-row" href="/tasks/{{ lesson.next.id }}">
+      <span class="cell cell--small cell--{{ lesson.next.status }}" aria-hidden="true"></span>
+      <span class="next-row__text"><span class="next-row__label">Дальше · задача {{ lesson.next_number }}</span> {{ lesson.next.title }}</span>
+      {{ m.icon('right') }}
+    </a>
+    {% endif %}
+    {% else %}
+    <div class="today-card__head"><p class="today-card__label">Уроки</p><span class="today-card__note">{{ stats.tiles.lessons_closed }} из {{ stats.tiles.lessons }}</span></div>
+    <h2 id="today-lesson" class="today-card__title">Все уроки закрыты</h2>
+    <p class="today-card__text">Решено {{ stats.tiles.solved }} из {{ P.count(stats.tiles.tasks, 'задачи', 'задач', 'задач') }}. Оставшиеся задачи можно дорешать в любой момент.</p>
+    <a class="button today-card__action" href="/courses/{{ course.id }}">Открыть уроки</a>
+    {% endif %}
+  </section>
+
+  <section class="card today-card" aria-labelledby="today-review">
+    <div class="today-card__head"><p class="today-card__label">{{ W.NAV_REVIEW }}</p>{% if due %}<span class="today-card__note">{{ P.count(due, 'задача', 'задачи', 'задач') }}</span>{% endif %}</div>
+    <h2 id="today-review" class="today-card__title">{{ W.topics_to_refresh(topics_due) }}</h2>
+    {% if due %}
+    {% if due_topics %}
+    <ul class="topic-list">
+      {% for topic in due_topics[:topics_shown] %}
+      <li><span class="topic-list__name">{{ topic.concept }}</span><span class="cells cells--tight" aria-hidden="true">{% for i in range(1, boxes + 1) %}<span class="cell cell--small{% if i <= topic.box %} cell--s{{ i }}{% endif %}"></span>{% endfor %}</span><span class="sr-only">ступень {{ topic.box }} из {{ boxes }}</span></li>
+      {% endfor %}
+    </ul>
+    {% set more = topics_due - [due_topics|length, topics_shown]|min %}
+    {% if more > 0 %}<p class="today-card__more">и ещё {{ W.topics(more) }}</p>{% endif %}
+    {% endif %}
+    <a class="button today-card__action" href="/review/next">Начать повторение</a>
+    {% else %}
+    <p class="today-card__text">{% if queue.waiting %}Темы на сегодня есть, но задачи по ним решались только что: попытка сейчас не засчиталась бы.{% elif queue.next_due_on %}Ближайшее повторение — {{ W.on_day(queue.next_due_on, queue.today) }}.{% else %}Темы появятся здесь через день после первой решённой задачи.{% endif %}</p>
+    <a class="button today-card__action" href="/review">Открыть повторение</a>
+    {% endif %}
+  </section>
+
+  <section class="card today-card" aria-labelledby="today-week">
+    <p class="today-card__label">Эта неделя</p>
+    <h2 id="today-week" class="today-card__streak"><span class="today-card__number">{{ week.streak }}</span> <span>{{ P.plural(week.streak, 'день', 'дня', 'дней') }} подряд</span></h2>
+    <div aria-hidden="true">
+      <div class="week week--big">{% for day in week.days %}<span class="cell cell--fluid{% if day.level %} cell--l{{ day.level }}{% endif %}{% if day.today %} cell--today{% endif %}" title="{{ day.title }}"></span>{% endfor %}</div>
+      <div class="week week--big week--names">{% for name in W.WEEKDAYS %}<span>{{ name }}</span>{% endfor %}</div>
+    </div>
+    <p class="today-card__text">{% if week.attempts %}{{ P.count(week.attempts, 'проверка', 'проверки', 'проверок') }} за неделю, сегодня {{ week.today }}{% else %}На этой неделе проверок ещё не было{% endif %}</p>
+    <p class="today-card__foot">{% if coming %}Дальше: {{ coming }}{% elif queue.scheduled %}Все темы расписания — на сегодня{% else %}Повторений в расписании пока нет{% endif %}</p>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

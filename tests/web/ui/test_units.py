@@ -45,7 +45,7 @@ from clern.web.ui.present import (
     size,
     weekday,
 )
-from clern.web.ui.routes import attempt_events, course_url, rating_input
+from clern.web.ui.routes import attempt_events, rating_input
 
 # --------------------------------------------------------------------------------------
 # Markdown and code
@@ -193,11 +193,6 @@ def test_attempt_events() -> None:
     assert attempt_events(submission("run", "done"), queued=True) == {}
 
 
-def test_course_url_points_at_the_current_lesson() -> None:
-    assert course_url(3, 7) == "/courses/3#lesson-7"
-    assert course_url(3, None) == "/courses/3"
-
-
 # --------------------------------------------------------------------------------------
 # Wording and formats
 # --------------------------------------------------------------------------------------
@@ -207,7 +202,7 @@ def test_rating_and_lesson_words() -> None:
     assert list(W.FELT_DIFFICULTY) == ["easy", "normal", "hard"]
     assert list(W.FELT_USEFULNESS) == ["low", "normal", "high"]
     assert W.COMMENT_LIMIT == 2000
-    assert f"{MASTERY_PERCENT}\xa0%" in W.MASTERY_NOTE
+    assert f"{MASTERY_PERCENT}\xa0%" in W.LESSON_CLOSED_AT
     # A comment is limited in characters, not in bytes.
     message = W.refusal(InputTooLarge("comment", 2001, 2000)).replace("\xa0", " ")
     assert message == "Комментарий слишком длинный: 2 001 символ при пределе 2 000."

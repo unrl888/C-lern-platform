@@ -1,112 +1,104 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{# A course: how far it has got, then its lessons. A lesson is a row of cells, one per
-   task, that opens into the list of its tasks; the current lesson starts open.
-   Context: course (CourseOutline). #}
+{# A course: how far it has got, a tile per lesson and, beside the tiles, the lesson that
+   is open. A tile opens its lesson in place: with htmx only `#lessons` is replaced, without
+   it the page loads again. Context: course (CourseOutline), cards (outline.LessonCard per
+   lesson), chosen (the open card or none), progress (outline.Progress). #}
 {% block title %}{{ course.title }}{% endblock %}
-{% block crumbs %}
-<nav class="crumbs" aria-label="Где вы">
-  <ol class="crumbs__list"><li aria-current="page">{{ course.title }}</li></ol>
-</nav>
-{% endblock %}
 {% block content %}
-{% set all_tasks = course.lessons|map(attribute='tasks')|sum(start=[]) %}
-{% set total = all_tasks|length %}
-{% set solved = all_tasks|selectattr('status', 'equalto', 'solved')|list|length %}
-{% set attempted = all_tasks|selectattr('status', 'equalto', 'attempted')|list|length %}
-{% set with_tasks = course.lessons|selectattr('tasks')|list %}
-{% set closed = with_tasks|selectattr('closed')|list|length %}
-{% set unit = 100 / (total or 1) %}
-<header class="card course-hero">
-  <div class="course-hero__about">
+{% set unit = 100 / (progress.total or 1) %}
+<header class="page-head page-head--split">
+  <div class="page-head__text">
     <p class="eyebrow">Курс · стандарт {{ course.std|upper }}</p>
     <h1>{{ course.title }}</h1>
     {% if course.description %}<div class="prose lead">{{ course.description|markdown }}</div>{% endif %}
   </div>
-  <div class="course-hero__progress">
-    <p class="course-hero__count">
-      <span><span class="course-hero__number">{{ solved }}</span> из {{ P.count(total, 'задачи', 'задач', 'задач') }} решено</span>
-      <span class="num">{{ P.percent(solved, total) }}</span>
+  <div class="course-progress">
+    <p class="course-progress__line">
+      <span><span class="course-progress__number">{{ progress.solved }}</span> из {{ P.count(progress.total, 'задачи', 'задач', 'задач') }}</span>
+      {% if progress.lessons %}<span class="course-progress__lessons">уроков закрыто: {{ progress.closed }} из {{ progress.lessons }}</span>{% endif %}
     </p>
-    <svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="Решено {{ solved }} из {{ total }}, начато ещё {{ attempted }}">
-      <rect class="meter__solved" x="0" y="0" width="{{ (solved * unit)|round(2) }}" height="8"></rect>
-      <rect class="meter__attempted" x="{{ (solved * unit)|round(2) }}" y="0" width="{{ (attempted * unit)|round(2) }}" height="8"></rect>
+    <svg class="meter meter--thin" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="Решено {{ progress.solved }} из {{ progress.total }}, начато ещё {{ progress.attempted }}">
+      <rect class="meter__solved" x="0" y="0" width="{{ (progress.solved * unit)|round(2) }}" height="6"></rect>
+      <rect class="meter__attempted" x="{{ (progress.solved * unit)|round(2) }}" y="0" width="{{ (progress.attempted * unit)|round(2) }}" height="6"></rect>
     </svg>
-    <ul class="cells-legend">
-      <li><span class="swatch swatch--solved" aria-hidden="true"></span>Решено {{ solved }}</li>
-      <li><span class="swatch swatch--attempted" aria-hidden="true"></span>Есть попытки {{ attempted }}</li>
-      <li><span class="swatch" aria-hidden="true"></span>Не начато {{ total - solved - attempted }}</li>
-      {% if with_tasks %}<li>Закрыто уроков: {{ closed }} из {{ with_tasks|length }}</li>{% endif %}
-    </ul>
-    <p class="course-hero__note">{{ W.MASTERY_NOTE }}</p>
   </div>
-  {% if with_tasks %}
-  {% for lesson in course.lessons if lesson.id == course.current_lesson_id %}
-  {% set next_task = (lesson.tasks|rejectattr('status', 'equalto', 'solved')|list or lesson.tasks)|first %}
-  <a class="button button--primary" href="/tasks/{{ next_task.id }}">Продолжить урок {{ course.lessons.index(lesson) + 1 }}{{ m.icon('arrow') }}</a>
-  {% else %}
-  <span class="badge badge--ok">{{ m.icon('check', 'icon--small icon--bold') }}Все уроки закрыты</span>
-  {% endfor %}
-  {% endif %}
 </header>
 
-<section class="card lessons" aria-labelledby="lessons-title">
-  <header class="lessons__head">
-    <h2 id="lessons-title">Уроки</h2>
-    <ul class="cells-legend" aria-hidden="true">
-      <li><span class="cell cell--small"></span>{{ W.TASK_STATUSES.untouched }}</li>
-      <li><span class="cell cell--small cell--attempted"></span>{{ W.TASK_STATUSES.attempted }}</li>
-      <li><span class="cell cell--small cell--solved"></span>{{ W.TASK_STATUSES.solved }}</li>
-      <li><span class="cell cell--small cell--first"></span>С первой попытки</li>
+{% if not cards %}
+<div class="empty-state">
+  {{ m.cells_art('000000000') }}
+  <p><strong>В курсе пока нет уроков.</strong></p>
+</div>
+{% else %}
+<div class="lessons" id="lessons">
+  <div class="lessons__tiles">
+    <ol class="tiles" aria-label="Уроки курса">
+      {% for card in cards %}
+      {% set lesson = card.lesson %}
+      {% set open = chosen is not none and chosen.lesson.id == lesson.id %}
+      <li>
+        <a class="tile tile--{{ card.state }}{% if open %} tile--open{% endif %}" id="lesson-{{ lesson.id }}" href="/courses/{{ course.id }}?lesson={{ lesson.id }}" hx-get="/courses/{{ course.id }}?lesson={{ lesson.id }}" hx-target="#lessons" hx-select="#lessons" hx-swap="outerHTML" data-address{% if open %} aria-current="true"{% endif %}>
+          <span class="tile__head">
+            <span class="tile__number"><span class="sr-only">Урок </span>{{ card.number }}</span>
+            {% if card.state == 'closed' %}<span class="tile__state tile__state--closed">{{ m.icon('check', 'icon--small icon--bold') }}{{ W.LESSON_STATES.closed }}</span>
+            {% elif card.state == 'current' %}<span class="pill pill--accent">сейчас</span>
+            {% else %}<span class="tile__state">{{ W.LESSON_STATES[card.state] }}</span>{% endif %}
+          </span>
+          <span class="tile__title">{{ lesson.title }}</span>
+          <span class="cells cells--tight tile__cells" aria-hidden="true">{% for task in lesson.tasks %}<span class="cell cell--small cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
+          <span class="tile__count">{% if lesson.tasks %}{{ lesson.solved }} из {{ lesson.tasks|length }} решено{% else %}задач пока нет{% endif %}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+    <ul class="cells-legend lessons__legend">
+      <li><span class="cell cell--tiny" aria-hidden="true"></span>{{ W.TASK_STATUSES.untouched|lower }}</li>
+      <li><span class="cell cell--tiny cell--attempted" aria-hidden="true"></span>{{ W.TASK_STATUSES.attempted|lower }}</li>
+      <li><span class="cell cell--tiny cell--solved" aria-hidden="true"></span>{{ W.TASK_STATUSES.solved|lower }}</li>
+      <li><span class="cell cell--tiny cell--first" aria-hidden="true"></span>{{ W.FIRST_TRY }}</li>
+      <li>· урок {{ W.LESSON_CLOSED_AT }}</li>
     </ul>
-  </header>
-  <ol class="lessons__list">
-    {% for lesson in course.lessons %}
-    {% set current = lesson.id == course.current_lesson_id %}
-    <li>
-      <details class="lesson{% if lesson.closed %} lesson--closed{% elif current %} lesson--current{% endif %}" id="lesson-{{ lesson.id }}"{% if current %} open{% endif %}>
-        <summary class="lesson__row">
-          <span class="lesson__number">Урок {{ loop.index }}</span>
-          <span class="lesson__name">
-            <h3 class="lesson__title">{{ lesson.title }}</h3>
-            {% if lesson.summary %}<span class="lesson__summary">{{ lesson.summary|markdown_inline }}</span>{% endif %}
-          </span>
-          <span class="cells lesson__cells" aria-hidden="true">{% for task in lesson.tasks %}<span class="cell cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
-          <span class="lesson__count">{{ lesson.solved }}/{{ lesson.tasks|length }}<span class="sr-only"> задач решено</span></span>
-          <span class="lesson__state">
-            {% if lesson.closed %}<span class="badge badge--ok">{{ m.icon('check', 'icon--small icon--bold') }}Урок закрыт</span>
-            {% elif current %}<span class="badge badge--current">Текущий урок</span>
-            {% elif lesson.tasks and not lesson.tasks|rejectattr('status', 'equalto', 'untouched')|list %}<span class="badge badge--muted">Не начат</span>
-            {% endif %}
-          </span>
-        </summary>
-        <div class="lesson__body">
-          {% if current %}<p class="lesson__goal">Чтобы закрыть урок, решите ещё {{ P.count(lesson.remaining, 'задачу', 'задачи', 'задач') }}: нужно {{ lesson.required }} из {{ lesson.tasks|length }}.</p>{% endif %}
-          {% if lesson.source_url and lesson.source_url.startswith(('https://', 'http://')) %}<p class="lesson__source"><a href="{{ lesson.source_url }}" rel="noopener noreferrer">Материал урока</a></p>{% endif %}
-          {% if lesson.tasks %}
-          <div class="task-list__scroll">
-            <div class="task-list__head" aria-hidden="true"><span>№</span><span>Задача</span><span>Тип</span><span>Сложность</span><span>Статус</span></div>
-            <ol class="task-list">
-              {% for task in lesson.tasks %}
-              <li class="task-row task-row--{{ task.status }}">
-                <a class="task-row__link" href="/tasks/{{ task.id }}">
-                  <span class="task-row__number">{{ loop.index }}</span>
-                  <span class="task-row__title">{{ task.title }}</span>
-                  <span class="task-row__type">{{ W.TASK_TYPES.get(task.type, task.type) }}</span>
-                  {{ m.difficulty(task.difficulty) }}
-                  <span>{{ m.status_mark(task.status, task.first_try) }}{% if task.attempts and task.status != 'solved' %} <span class="task-row__attempts">· {{ P.count(task.attempts, 'попытка', 'попытки', 'попыток') }}</span>{% endif %}</span>
-                </a>
-              </li>
-              {% endfor %}
-            </ol>
-          </div>
-          {% else %}
-          <p class="lesson__goal">В этом уроке пока нет задач.</p>
-          {% endif %}
-        </div>
-      </details>
-    </li>
-    {% endfor %}
-  </ol>
-</section>
+  </div>
+
+  {% if chosen %}
+  {% set lesson = chosen.lesson %}
+  <section class="card lesson-panel" aria-labelledby="lesson-title">
+    <p class="eyebrow">Урок {{ chosen.number }} · {{ W.LESSON_STATES[chosen.state] }}</p>
+    <h2 id="lesson-title" class="lesson-panel__title">{{ lesson.title }}</h2>
+    {% if lesson.summary %}<p class="lesson-panel__summary">{{ lesson.summary|markdown_inline }}</p>{% endif %}
+    {% if lesson.source_url and lesson.source_url.startswith(('https://', 'http://')) %}<p class="lesson-panel__source"><a href="{{ lesson.source_url }}" rel="noopener noreferrer">Материал урока</a></p>{% endif %}
+    {% if lesson.tasks %}
+    <div class="lesson-panel__row">
+      <span class="lesson-panel__count">{{ lesson.solved }} из {{ lesson.tasks|length }} решено{% if chosen.attempted %} · {{ chosen.attempted }} с попытками{% endif %}</span>
+      {% if chosen.state == 'current' %}
+      <a class="button button--primary" href="/tasks/{{ chosen.next.id }}">{{ 'Продолжить' if lesson.solved or chosen.attempted else 'Начать' }} · задача {{ chosen.next_number }}</a>
+      {% elif chosen.state == 'fresh' %}
+      <a class="button" href="/tasks/{{ chosen.next.id }}">Начать урок</a>
+      {% else %}
+      <a class="button" href="/tasks/{{ chosen.next.id }}">{{ 'Открыть урок' if chosen.left == 0 else 'Продолжить · задача ' ~ chosen.next_number }}</a>
+      {% endif %}
+    </div>
+    {% if not lesson.closed %}<p class="lesson-panel__goal">Чтобы закрыть урок, решите ещё {{ P.count(lesson.remaining, 'задачу', 'задачи', 'задач') }}: нужно {{ lesson.required }} из {{ lesson.tasks|length }}.</p>{% endif %}
+    <ol class="task-list" aria-label="Задачи урока">
+      {% for task in lesson.tasks %}
+      <li>
+        <a class="task-row task-row--{{ task.status }}" href="/tasks/{{ task.id }}">
+          <span class="cell cell--small cell--{{ 'first' if task.first_try else task.status }}" aria-hidden="true"></span>
+          <span class="task-row__number">{{ loop.index }}</span>
+          <span class="task-row__title">{{ task.title }}</span>
+          <span class="task-row__type">{{ W.TASK_TYPES.get(task.type, task.type) }}</span>
+          {{ m.difficulty(task.difficulty) }}
+          <span class="sr-only">{{ W.TASK_STATUSES[task.status] }}{% if task.first_try %} {{ W.FIRST_TRY }}{% endif %}{% if task.attempts and task.status != 'solved' %}, {{ P.count(task.attempts, 'попытка', 'попытки', 'попыток') }}{% endif %}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="lesson-panel__goal">В этом уроке пока нет задач.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

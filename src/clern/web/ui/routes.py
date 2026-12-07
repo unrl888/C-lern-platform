@@ -51,7 +51,7 @@ from clern.services import (
     leitner,
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
-from clern.web.ui import charts, wording
+from clern.web.ui import charts, outline, wording
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.present import size
 from clern.web.ui.render import render
@@ -194,11 +194,14 @@ async def page(
     *,
     queue: ReviewQueue | None = None,
 ) -> Response:
-    """A full page: `context` plus what the site header shows, the number of tasks due for
-    review today (`review_due`; error pages go without it)."""
+    """A full page: `context` plus what the menu shows, the number of tasks due for review
+    today (`review_due`) and the current week with the streak (`week`). Error pages go
+    without them."""
+    zone = _settings(request).zone
     if queue is None:
-        queue = await services.review_queue(session, zone=_settings(request).zone)
-    return render(request, template, {**context, "review_due": len(queue.items)})
+        queue = await services.review_queue(session, zone=zone)
+    week = charts.week_strip(await services.study_week(session, zone=zone))
+    return render(request, template, {**context, "review_due": len(queue.items), "week": week})
 
 
 def attempt_kind(task_type: str) -> str:
@@ -372,23 +375,63 @@ async def _submitted(
 # --------------------------------------------------------------------------------------
 
 
-def course_url(course_id: int, lesson_id: int | None) -> str:
-    """The course page, scrolled to the current lesson when there is one."""
-    return f"/courses/{course_id}" + (f"#lesson-{lesson_id}" if lesson_id is not None else "")
+TOPICS_SHOWN: Final = 4
+"""Topics due today listed on the first page; the rest are counted."""
 
 
 @router.get("/")
-async def home(request: Request, session: SessionDep) -> Response:
+async def today_page(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """The day's plan: the lesson to go on with, today's review, the week so far. It is
+    about one course: the course of the latest attempt, else the first one."""
+    stats = await services.course_stats(session, zone=settings.zone)
+    queue = await services.review_queue(session, zone=settings.zone)
+    cards: list[outline.LessonCard] = []
+    if stats.course is not None:
+        cards = outline.lesson_cards(await services.course_outline(session, stats.course.id))
+    due = [
+        topic
+        for topic in stats.topics
+        if topic.box is not None and topic.due_on is not None and topic.due_on <= stats.today
+    ]
+    context = {
+        "stats": stats,
+        "queue": queue,
+        "lesson": outline.current_card(cards),
+        "due_topics": sorted(due, key=lambda topic: (-(topic.box or 0), topic.concept)),
+        "topics_shown": TOPICS_SHOWN,
+        "boxes": len(leitner.INTERVALS),
+        "coming": wording.coming_days(
+            queue.today, [(item.day, item.topics) for item in queue.upcoming]
+        ),
+        "learner": settings.learner_name,
+    }
+    return await page(request, session, "today.html", context, queue=queue)
+
+
+@router.get("/courses")
+async def courses_page(request: Request, session: SessionDep) -> Response:
+    """The courses to choose from; the only course at once."""
     courses = await services.list_courses(session)
     if len(courses) == 1:
-        return RedirectResponse(course_url(courses[0].id, courses[0].current_lesson_id), 303)
+        return RedirectResponse(f"/courses/{courses[0].id}", 303)
     return await page(request, session, "courses.html", {"courses": courses})
 
 
 @router.get("/courses/{course_id:int}")
-async def course_page(request: Request, session: SessionDep, course_id: int) -> Response:
-    outline = await services.course_outline(session, _check_id(course_id, "course"))
-    return await page(request, session, "course.html", {"course": outline})
+async def course_page(
+    request: Request, session: SessionDep, course_id: int, lesson: str | None = None
+) -> Response:
+    """A course as tiles, one per lesson, and the lesson that is open beside them:
+    `?lesson=<id>`, else the current lesson."""
+    course = await services.course_outline(session, _check_id(course_id, "course"))
+    cards = outline.lesson_cards(course)
+    context = {
+        "course": course,
+        "cards": cards,
+        "chosen": outline.chosen_card(cards, _int_param(lesson, INT4_MAX)),
+        "progress": outline.progress(course),
+    }
+    return await page(request, session, "course.html", context)
 
 
 @router.get("/tasks/{task_id:int}")
@@ -405,6 +448,7 @@ async def task_page(
         session, task.id, kind=attempt_kind(task.type), limit=RECENT_ATTEMPTS
     )
     review = await services.task_review(session, task.id, zone=settings.zone)
+    from_review = request.query_params.get("from") == FROM_REVIEW
     return await page(
         request,
         session,
@@ -416,7 +460,8 @@ async def task_page(
             "editor": task.type in CODE_FORMS,
             "split": task.code is not None,
             "review": review,
-            "from_review": request.query_params.get("from") == FROM_REVIEW,
+            "from_review": from_review,
+            "menu": "review" if review.on_review or from_review else "lessons",
             "draft_suffix": f":review-{review.today.isoformat()}" if review.on_review else "",
         },
     )

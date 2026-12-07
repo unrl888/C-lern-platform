@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{% block title %}Курсы{% endblock %}
+{# The courses to choose from; with one course the route goes straight to it.
+   Context: courses (list of CourseSummary). #}
+{% block title %}{{ W.NAV_LESSONS }}{% endblock %}
 {% block content %}
 <header class="page-head">
+  <p class="eyebrow">Выберите курс</p>
   <h1>Курсы</h1>
 </header>
 {% if courses %}
@@ -15,7 +18,7 @@
       <progress max="{{ course.tasks or 1 }}" value="{{ course.solved }}" aria-label="Решено задач курса"></progress>
       <span>Решено {{ course.solved }} из {{ P.count(course.tasks, 'задачи', 'задач', 'задач') }} · {{ P.count(course.lessons, 'урок', 'урока', 'уроков') }}{% if course.tasks %}, закрыто {{ course.lessons_closed }}{% endif %}</span>
     </p>
-    {% if course.current_lesson_id is not none %}<p class="course-card__next"><a class="button button--small" href="/courses/{{ course.id }}#lesson-{{ course.current_lesson_id }}">К текущему уроку{{ m.icon('arrow', 'icon--small') }}</a></p>{% endif %}
+    {% if course.current_lesson_id is not none %}<p class="course-card__next"><a class="button button--small" href="/courses/{{ course.id }}?lesson={{ course.current_lesson_id }}">К текущему уроку{{ m.icon('arrow', 'icon--small') }}</a></p>{% endif %}
   </li>
   {% endfor %}
 </ul>

@@ -403,6 +403,7 @@ async def every_page(
     await schedule_concepts(factory, seeded.course_id, 2, date(2000, 1, 1), "output")
     on_review = [
         "/review",
+        "/",  # with topics to refresh
         f"/tasks/{seeded[FORMAT]}",
         f"/tasks/{seeded[AVERAGE]}?from=review",
     ]
@@ -416,7 +417,9 @@ async def every_page(
         f"/stats?course={seeded.course_id}",
         "/stats?course=999999",
         "/",
+        "/courses",
         f"/courses/{seeded.course_id}",
+        f"/courses/{seeded.course_id}?lesson=x",
         *(f"/tasks/{seeded[name]}" for name in ALL_TASKS),
         f"/tasks/{seeded[AVERAGE]}/history",
         f"/tasks/{seeded[AVERAGE]}/history?kind=run",
@@ -468,10 +471,12 @@ async def test_security_headers_and_no_inline_code(
     assert len(responses) > 35
     statuses = {response.status_code for _, response in responses}
     assert {200, 202, 404, 405, 409, 422} <= statuses
-    # The review and statistics markup is among them.
+    # The markup of the first page, the lessons, the review and the statistics is among
+    # them.
     everything = "".join(response.text for _, response in responses)
     markers = (
-        *("review-list", "review-notice", "review-line--promoted", "site-nav__count"),
+        *("hero__picture", "topic-list", "week--big", "tile--current", "lesson-panel"),
+        *("review-list", "review-notice", "review-line--promoted", "menu__count"),
         *("review-calendar", "heatmap__week", "activity__svg", "verdict-bars__svg", "stat-tile"),
     )
     for marker in markers:

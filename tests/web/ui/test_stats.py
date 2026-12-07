@@ -48,7 +48,7 @@ def sections(found: Page) -> list[str]:
 
 async def test_nothing_attempted(client: httpx.AsyncClient, seeded: Seeded) -> None:
     found = await page(client, "/stats")
-    assert found.find("a", class_="site-nav__link", href="/stats", aria_current="page")
+    assert found.find("a", class_="menu__link", href="/stats", aria_current="page")
     assert "В этом курсе ещё не было попыток" in found.text
     assert found.find("a", href=f"/courses/{seeded.course_id}")
     assert sections(found) == []
@@ -95,12 +95,12 @@ async def test_a_course_with_attempts(
     assert "С первой попытки 67 %" in text  # the choice and the code; not the short answer
     assert "Дней занятий 1 1 день подряд" in text
     # Activity: a cell per day for half a year, with its table; today's cell says what
-    # happened (in the tile's row of the last days too).
+    # happened (in the tile's row of the last days and in the menu's week too).
     assert len(found.find("div", class_="heatmap__week")) == 26
     today = study_day(datetime.now(UTC), ZoneInfo(midday_zone()))
     title = f"{day_label(today, today)}: верно — 3, с ошибкой — 1"
     cells = found.find("span", class_="cell--l2", title=title)
-    assert len(cells) == 2
+    assert len(cells) == 3
     assert found.find("details", class_="stats-table-toggle")
     assert "4 попытки за полгода" in text
     assert "1 день занятий" in text
