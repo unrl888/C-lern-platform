@@ -78,6 +78,9 @@ plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.pl
 plutil -replace CFBundleVersion -string "$version" "$contents/Info.plist"
 plutil -lint -s "$contents/Info.plist"
 cp "$work/AppIcon.icns" "$contents/Resources/AppIcon.icns"
+for theme in day dusk; do
+  cp "$here/world/$theme.webp" "$contents/Resources/world-$theme.webp"
+done
 printf 'APPL????' >"$contents/PkgInfo"
 
 python="$checkout/.venv/bin/python"

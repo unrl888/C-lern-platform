@@ -1,19 +1,15 @@
 import AppKit
 
-/// The colours of the web interface (`src/clern/web/static/css/app.css`), light and dark,
-/// so that the window's own screens look like its pages.
+/// The colours of the web interface (`src/clern/web/static/css/app.css`), by day and at
+/// dusk, so that the window's own screens look like its pages.
 enum Palette {
-    static let background = dynamic(light: rgb(0xffffff), dark: rgb(0x0d1117))
-    static let surface = dynamic(light: rgb(0xf6f8fa), dark: rgb(0x161b22))
-    static let text = dynamic(light: rgb(0x1f2328), dark: rgb(0xe6edf3))
-    static let muted = dynamic(light: rgb(0x59636e), dark: rgb(0x9198a1))
-    static let border = dynamic(light: rgb(0x1f2328, 0.12), dark: rgb(0xf0f6fc, 0.10))
-    static let warning = dynamic(light: rgb(0xbf8700), dark: rgb(0xd29922))
-    /// The backdrop of every page: a green glow above the top left, a warm one below the
-    /// bottom right, and a grid of faint dots.
-    static let glowGreen = dynamic(light: rgb(0x8fb8ae, 0.34), dark: rgb(0x27524b, 0.48))
-    static let glowWarm = dynamic(light: rgb(0xd6924e, 0.10), dark: rgb(0xd6924e, 0.09))
-    static let dots = dynamic(light: rgb(0x1f2328, 0.07), dark: rgb(0xf0f6fc, 0.05))
+    static let background = dynamic(light: rgb(0xdfeee4), dark: rgb(0x0f2a20))
+    /// The glass of the cards, a little denser: here nothing blurs what is behind it.
+    static let surface = dynamic(light: rgb(0xfafdf8, 0.86), dark: rgb(0x0a1e15, 0.8))
+    static let text = dynamic(light: rgb(0x10281c), dark: rgb(0xeef5e6))
+    static let muted = dynamic(light: rgb(0x3f5949), dark: rgb(0xa9c2ae))
+    static let border = dynamic(light: rgb(0xffffff, 0.8), dark: rgb(0xd6f0c8, 0.14))
+    static let warning = dynamic(light: rgb(0xb7791f), dark: rgb(0xe3b341))
 
     static func rgb(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(
@@ -28,50 +24,40 @@ enum Palette {
     }
 }
 
-/// The page backdrop of the web interface, drawn natively.
+/// The valley behind the pages, standing still (`macos/world/`, baked by `tools/world/`).
+@MainActor
+enum World {
+    static let day = picture("world-day")
+    static let dusk = picture("world-dusk")
+
+    private static func picture(_ name: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: "webp").flatMap {
+            NSImage(contentsOf: $0)
+        }
+    }
+}
+
+/// The valley behind the pages (the World section of `app.css`), drawn natively: when the
+/// first page arrives, only the page appears on it.
 class BackdropView: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         Palette.background.setFill()
         dirtyRect.fill()
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        // CSS: radial-gradient(<rx> <ry> at <x> <y>, <colour>, transparent 62%).
-        glow(
-            context, Palette.glowGreen,
-            at: CGPoint(x: bounds.width * 0.22, y: -bounds.height * 0.12),
-            radii: CGSize(width: 1000, height: 560))
-        glow(
-            context, Palette.glowWarm,
-            at: CGPoint(x: bounds.width * 1.05, y: bounds.height * 1.05),
-            radii: CGSize(width: 760, height: 460))
-        Palette.dots.setFill()
-        let step: CGFloat = 22
-        var y = (dirtyRect.minY / step).rounded(.down) * step
-        while y <= dirtyRect.maxY {
-            var x = (dirtyRect.minX / step).rounded(.down) * step
-            while x <= dirtyRect.maxX {
-                NSBezierPath(ovalIn: NSRect(x: x - 1, y: y - 1, width: 2, height: 2)).fill()
-                x += step
-            }
-            y += step
-        }
-    }
-
-    private func glow(_ context: CGContext, _ color: NSColor, at center: CGPoint, radii: CGSize) {
-        guard
-            let gradient = CGGradient(
-                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                colors: [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray,
-                locations: [0, 0.62])
+        let dusk = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        guard let picture = dusk ? World.dusk : World.day,
+            picture.size.width > 0, picture.size.height > 0
         else { return }
-        context.saveGState()
-        context.translateBy(x: center.x, y: center.y)
-        context.scaleBy(x: 1, y: radii.height / radii.width)
-        context.drawRadialGradient(
-            gradient, startCenter: .zero, startRadius: 0, endCenter: .zero,
-            endRadius: radii.width, options: [])
-        context.restoreGState()
+        // As in CSS: the picture covers the window, centred both ways.
+        let scale = max(bounds.width / picture.size.width, bounds.height / picture.size.height)
+        let size = NSSize(width: picture.size.width * scale, height: picture.size.height * scale)
+        let frame = NSRect(
+            x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
+            width: size.width, height: size.height)
+        picture.draw(
+            in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+            hints: nil)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -101,8 +87,9 @@ final class LaunchView: BackdropView {
         stack.spacing = 14
         stack.setCustomSpacing(4, after: icon)
         stack.setCustomSpacing(22, after: stack.views[1])
-        center(stack, in: self, width: 460)
-        message.preferredMaxLayoutWidth = 460
+        stack.edgeInsets = NSEdgeInsets(top: 24, left: 32, bottom: 32, right: 32)
+        center(card(around: stack), in: self, width: 460)
+        message.preferredMaxLayoutWidth = 460 - 64
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -144,9 +131,10 @@ final class FailureView: BackdropView {
         stack.setCustomSpacing(16, after: icon)
         stack.setCustomSpacing(20, after: message)
         stack.setCustomSpacing(24, after: detailBox)
-        center(stack, in: self, width: DetailBox.width)
+        stack.edgeInsets = NSEdgeInsets(top: 28, left: 28, bottom: 28, right: 28)
+        center(card(around: stack), in: self, width: DetailBox.width + 56)
         message.preferredMaxLayoutWidth = DetailBox.width - 40
-        detailBox.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        detailBox.widthAnchor.constraint(equalToConstant: DetailBox.width).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -275,6 +263,16 @@ enum Label {
         label.isSelectable = false
         return label
     }
+}
+
+/// `content` on a card, as the pages put their content on glass.
+@MainActor
+private func card(around content: NSView) -> NSView {
+    let card = PillView()
+    card.radius = 26
+    card.addSubview(content)
+    pin(content, to: card)
+    return card
 }
 
 /// Pins `view` to the edges of `container`.

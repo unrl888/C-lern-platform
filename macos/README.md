@@ -23,6 +23,7 @@ Swift and AppKit only: no Xcode project, no third-party dependencies, macOS 13 o
 | `Sources/AppLog.swift` | `window.log`, log files |
 | `Sources/SelfTest.swift` | a hidden self-check for development (below) |
 | `icon/make-icon.swift` | draws the 1024 px icon master |
+| `world/` | the valley behind the pages, standing still, for the launch and failure screens (baked by `tools/world/bake.mjs`) |
 | `dev/fake-supervisor.py` | a stand-in for the supervisor, for developing the window |
 | `dev/run-fake.sh` | runs the built app against the fake |
 

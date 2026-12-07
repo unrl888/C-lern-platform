@@ -11,7 +11,8 @@
 // is what the layers in front make of it). A breathing layer is drawn at full strength:
 // the page sets its opacity. The pictures go to src/clern/web/static/img/world/ (width
 // 3440 by default: an ultrawide screen; the rest scale down), and the script prints where
-// each cropped one stands, for app.css.
+// each cropped one stands, for app.css. The whole scene standing still, as a page shows
+// it to who prefers less motion, goes to macos/world/: the window's own screens draw it.
 //
 // The stars, the fireflies and the lantern on the island are not baked: the page draws
 // them with CSS at the places of their circles in dusk.svg (left = cx / 1440, top =
@@ -27,6 +28,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "..", "..", "src", "clern", "web", "static", "img", "world");
+const stillOut = join(here, "..", "..", "macos", "world");
 const W = Number(process.argv[2] || 3440);
 const H = Math.round((W * 900) / 1440);
 const DEBUG_PORT = 9341;
@@ -163,6 +165,7 @@ async function bakeInPage(themes, W, H) {
 
   const layers = {}; // name -> {theme: ImageData}
   const files = {};
+  const stills = {};
   for (const [theme, text] of Object.entries(themes)) {
     const doc = new DOMParser().parseFromString(text, "image/svg+xml");
     const root = doc.documentElement;
@@ -183,6 +186,7 @@ async function bakeInPage(themes, W, H) {
       [0, 0, W, H],
       0.9,
     );
+    stills[`${theme}.webp`] = await encode(await render(defs, kids.map(html)), [0, 0, W, H], 0.85);
 
     const moving = {};
     for (const [i, el] of kids.entries()) {
@@ -226,7 +230,7 @@ async function bakeInPage(themes, W, H) {
     for (const [theme, image] of Object.entries(byTheme))
       files[`${theme}-${name}.webp`] = await encode(image, union, 0.9);
   }
-  return { files, boxes };
+  return { files, boxes, stills };
 }
 
 try {
@@ -238,12 +242,14 @@ try {
     returnByValue: true,
   });
   if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
-  const { files, boxes } = result.result.value;
-  mkdirSync(out, { recursive: true });
-  for (const [name, data] of Object.entries(files)) {
-    const bytes = Buffer.from(data, "base64");
-    writeFileSync(join(out, name), bytes);
-    console.log(`${join(out, name)}: ${bytes.length} bytes`);
+  const { files, boxes, stills } = result.result.value;
+  for (const [dir, written] of [[out, files], [stillOut, stills]]) {
+    mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(written)) {
+      const bytes = Buffer.from(data, "base64");
+      writeFileSync(join(dir, name), bytes);
+      console.log(`${join(dir, name)}: ${bytes.length} bytes`);
+    }
   }
   const percent = (value, whole) => `${+((value / whole) * 100).toFixed(3)}%`;
   for (const [name, [x0, y0, x1, y1]] of Object.entries(boxes))
