@@ -47,7 +47,7 @@
           </span>
           <span class="tile__title">{{ lesson.title }}</span>
           <span class="cells cells--tight tile__cells" aria-hidden="true">{% for task in lesson.tasks %}<span class="cell cell--small cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
-          <span class="tile__count">{% if lesson.tasks %}{{ lesson.solved }} из {{ lesson.tasks|length }} решено{% else %}задач пока нет{% endif %}</span>
+          <span class="tile__foot"><span class="tile__count">{% if lesson.tasks %}{{ lesson.solved }} из {{ lesson.tasks|length }} решено{% else %}задач пока нет{% endif %}</span>{{ m.icon('right', 'icon--small tile__go') }}</span>
         </a>
       </li>
       {% endfor %}
@@ -63,8 +63,20 @@
 
   {% if chosen %}
   {% set lesson = chosen.lesson %}
+  {# The lessons on either side, a step away: cards are numbered in order from 1. #}
+  {% set before = cards[chosen.number - 2] if chosen.number > 1 else none %}
+  {% set after = cards[chosen.number] if chosen.number < cards|length else none %}
   <section class="card lesson-panel" aria-labelledby="lesson-title">
-    <p class="eyebrow">Урок {{ chosen.number }} · {{ W.LESSON_STATES[chosen.state] }}</p>
+    <div class="lesson-panel__top">
+      <p class="eyebrow">Урок {{ chosen.number }} · {{ W.LESSON_STATES[chosen.state] }}</p>
+      {% if before or after %}
+      <nav class="lesson-panel__nav" aria-label="Соседние уроки">
+        {% for near, id, rel, label in ((before, 'lesson-before', 'prev', 'Предыдущий урок'), (after, 'lesson-after', 'next', 'Следующий урок')) if near %}
+        <a class="button button--small" id="{{ id }}" href="/courses/{{ course.id }}?lesson={{ near.lesson.id }}" hx-get="/courses/{{ course.id }}?lesson={{ near.lesson.id }}" hx-target="#lessons" hx-select="#lessons" hx-swap="outerHTML" data-address rel="{{ rel }}" title="{{ label }}: {{ near.lesson.title }}">{% if rel == 'prev' %}{{ m.icon('left', 'icon--small') }}{% endif %}<span class="sr-only">{{ label }}: </span>Урок {{ near.number }}{% if rel == 'next' %}{{ m.icon('right', 'icon--small') }}{% endif %}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+    </div>
     <h2 id="lesson-title" class="lesson-panel__title">{{ lesson.title }}</h2>
     {% if lesson.summary %}<p class="lesson-panel__summary">{{ lesson.summary|markdown_inline }}</p>{% endif %}
     {% if lesson.source_url and lesson.source_url.startswith(('https://', 'http://')) %}<p class="lesson-panel__source"><a href="{{ lesson.source_url }}" rel="noopener noreferrer">Материал урока</a></p>{% endif %}

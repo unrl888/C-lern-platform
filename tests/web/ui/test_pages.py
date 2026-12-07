@@ -263,12 +263,26 @@ async def test_course_page(
     assert len(found.find("span", class_="cell--untouched")) == 12 + 4
     assert len(found.find("span", class_="cell--first")) == 1  # the legend's
 
+    # The open lesson leads to the lessons on either side, in place like the tiles.
+    assert not found.find("a", rel="prev")
+    (after,) = found.find("a", rel="next")
+    assert after.attrs["href"] == after.attrs["hx-get"] == f"{course}?lesson={lessons[1]}"
+    assert after.attrs["hx-select"] == "#lessons"
+    assert "data-address" in after.attrs
+    assert "Следующий урок: Урок 2" in found.text
+
     found = await page(client, f"{course}?lesson={lessons[1]}")
     assert tiles(found, "open") == [f"lesson-{lessons[1]}"]
     for name in ALL_TASKS[4:8]:
         assert found.find("a", class_="task-row", href=f"/tasks/{seeded[name]}")
     assert not found.find("a", class_="task-row", href=f"/tasks/{seeded[ALL_TASKS[0]]}")
     assert "Собрать из строк" in found.text
+    ((before,), (after,)) = found.find("a", rel="prev"), found.find("a", rel="next")
+    assert before.attrs["href"] == f"{course}?lesson={lessons[0]}"
+    assert after.attrs["href"] == f"{course}?lesson={lessons[2]}"
+    found = await page(client, f"{course}?lesson={lessons[2]}")
+    assert found.find("a", rel="prev")
+    assert not found.find("a", rel="next")
     # Not a lesson of the course, not a number: the current lesson.
     for lesson in ("999999", "abc", "-1", "99999999999999999999"):
         found = await page(client, f"{course}?lesson={lesson}")

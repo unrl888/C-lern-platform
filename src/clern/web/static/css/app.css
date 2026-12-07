@@ -22,6 +22,7 @@
   --surface-2: #eff2f5;
   --surface-3: #e4e8ec;
   --glass: rgb(255 255 255 / 72%);
+  --glass-hover: rgb(255 255 255 / 92%);
   --glass-menu: rgb(246 248 250 / 70%);
   --well: rgb(246 248 250 / 85%);
   --fg: #1f2328;
@@ -139,6 +140,7 @@
     --surface-2: #1c2128;
     --surface-3: #262c36;
     --glass: rgb(19 26 30 / 60%);
+    --glass-hover: rgb(30 39 45 / 72%);
     --glass-menu: rgb(1 4 9 / 45%);
     --well: rgb(1 4 9 / 45%);
     --fg: #e6edf3;
@@ -2109,6 +2111,7 @@ a.card-head__note {
 
 .tile:hover {
   border-color: var(--border-strong);
+  background: var(--glass-hover);
   color: var(--fg);
   text-decoration: none;
 }
@@ -2158,10 +2161,33 @@ a.card-head__note {
   margin-top: auto;
 }
 
+.tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .tile__count {
   color: var(--muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* A tile is a way into its lesson: an arrow says so, and leans forward under the
+   pointer. The open lesson needs none. */
+.tile__go {
+  color: var(--subtle);
+  transition: color 0.15s, transform 0.15s;
+}
+
+.tile:hover .tile__go {
+  color: var(--fg);
+  transform: translateX(2px);
+}
+
+.tile--open .tile__go {
+  visibility: hidden;
 }
 
 .lessons__legend {
@@ -2175,8 +2201,24 @@ a.card-head__note {
   padding: 1.375rem 1.25rem 0.75rem;
 }
 
+/* The lesson's number and, at the other end, the way to the lessons beside it. */
+.lesson-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: -0.375rem 0 0.25rem;
+}
+
 .lesson-panel .eyebrow {
-  margin-bottom: 0.375rem;
+  margin: 0;
+}
+
+.lesson-panel__nav {
+  display: flex;
+  gap: var(--space-1);
+  margin-right: -0.5rem;
 }
 
 .lesson-panel__title {
