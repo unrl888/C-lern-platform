@@ -370,6 +370,62 @@ async def test_a_dump_is_a_custom_format_archive(
     assert command.env["PGPASSWORD"] == password
 
 
+async def _notes(postgres: Postgres) -> list[str]:
+    engine = create_async_engine(postgres.url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            rows = await connection.execute(text("SELECT body FROM restore_notes ORDER BY body"))
+            return [row[0] for row in rows]
+    finally:
+        await engine.dispose()
+
+
+async def _databases(postgres: Postgres) -> set[str]:
+    engine = create_async_engine(postgres.url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            rows = await connection.execute(text("SELECT datname FROM pg_database"))
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def test_a_dump_restores_what_it_held_and_a_broken_one_changes_nothing(
+    cluster: Cluster, tmp_path: Path
+) -> None:
+    postgres = cluster.postgres
+    engine = create_async_engine(postgres.url, poolclass=NullPool)
+    async with engine.begin() as connection:
+        await connection.execute(text("DROP TABLE IF EXISTS restore_notes"))
+        await connection.execute(text("CREATE TABLE restore_notes (body text)"))
+        await connection.execute(text("INSERT INTO restore_notes VALUES ('до копии')"))
+    dump = tmp_path / "with space" / "clern.dump"
+    dump.parent.mkdir()
+    await postgres.dump(dump)
+    async with engine.begin() as connection:
+        await connection.execute(text("INSERT INTO restore_notes VALUES ('после копии')"))
+    await engine.dispose()
+    assert await _notes(postgres) == ["до копии", "после копии"]
+
+    broken = tmp_path / "broken.dump"
+    broken.write_bytes(dump.read_bytes()[: dump.stat().st_size // 2])
+    with pytest.raises(PostgresError, match="pg_restore"):
+        await postgres.restore(broken)
+    assert await _notes(postgres) == ["до копии", "после копии"]
+
+    # A connection left open by somebody does not stand in the way.
+    held = create_async_engine(postgres.url, poolclass=NullPool)
+    connection = await held.connect()
+    await postgres.restore(dump)
+    await connection.invalidate()
+    await held.dispose()
+    assert await _notes(postgres) == ["до копии"]
+    assert not {"clern_restore", "clern_previous"} & await _databases(postgres)
+
+    async with create_async_engine(postgres.url, poolclass=NullPool).begin() as cleanup:
+        await cleanup.execute(text("DROP TABLE restore_notes"))
+
+
 async def test_a_failed_dump_raises_and_leaves_nothing(cluster: Cluster, tmp_path: Path) -> None:
     folder = tmp_path / "dumps"
     folder.mkdir()

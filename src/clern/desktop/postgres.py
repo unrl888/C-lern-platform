@@ -45,7 +45,7 @@ MIN_MAJOR: Final = 16
 INSTALL_HINT: Final = "brew install postgresql@16"
 HOMEBREW_PREFIXES: tuple[Path, ...] = (Path("/opt/homebrew/opt"), Path("/usr/local/opt"))
 """Where Homebrew links its formulae: Apple silicon, then Intel Macs."""
-PROGRAMS: Final = ("initdb", "pg_ctl", "pg_dump", "postgres")
+PROGRAMS: Final = ("initdb", "pg_ctl", "pg_dump", "pg_restore", "postgres")
 """What a directory needs to be usable. `pg_ctl` runs the `postgres` next to it."""
 
 CONFIG_FILE: Final = "clern.conf"
@@ -65,6 +65,9 @@ READY_TIMEOUT_S: Final = 60.0
 """Longest wait for a running server to accept connections."""
 CONNECT_TIMEOUT_S: Final = 3.0
 DUMP_TIMEOUT_S: Final = 600.0
+RESTORE_SCRATCH: Final = f"{DATABASE}_restore"
+"""A dump is restored into this database first, and takes the real one's place if whole."""
+RESTORE_PREVIOUS: Final = f"{DATABASE}_previous"
 STDERR_TAIL_LINES: Final = 15
 STDERR_TAIL_CHARS: Final = 2000
 
@@ -281,6 +284,61 @@ class Postgres:
         except BaseException:
             partial.unlink(missing_ok=True)
             raise
+
+    async def restore(self, source: Path) -> None:
+        """Replace the database with the contents of a dump made by `dump`.
+
+        The dump is loaded into a database of its own and swapped in only when it loaded
+        whole: a broken dump leaves the data as it was. Whoever is connected is cut off,
+        so the web server and the runner must not be running.
+        """
+        binaries, password, port = self._started()
+        try:
+            admin = await self._connect(port, "postgres")
+        except Exception as exc:
+            message = _scrub(f"{type(exc).__name__}: {exc}", password)
+            raise PostgresError(f"cannot connect to restore the database: {message}") from None
+        try:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{RESTORE_SCRATCH}" WITH (FORCE)')
+            await admin.execute(f'DROP DATABASE IF EXISTS "{RESTORE_PREVIOUS}" WITH (FORCE)')
+            await admin.execute(f'CREATE DATABASE "{RESTORE_SCRATCH}"')
+            try:
+                await _run(
+                    "pg_restore",
+                    [
+                        binaries.program("pg_restore"),
+                        "--no-owner",
+                        "--exit-on-error",
+                        f"--host={HOST}",
+                        f"--port={port}",
+                        f"--username={ROLE}",
+                        "--no-password",
+                        f"--dbname={RESTORE_SCRATCH}",
+                        str(source),
+                    ],
+                    time_limit_s=DUMP_TIMEOUT_S,
+                    env=_child_env(password),
+                    secret=password,
+                )
+            except BaseException:
+                await admin.execute(f'DROP DATABASE IF EXISTS "{RESTORE_SCRATCH}" WITH (FORCE)')
+                raise
+            # A database cannot be renamed while somebody is connected to it.
+            await admin.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1",
+                DATABASE,
+            )
+            await admin.execute(f'ALTER DATABASE "{DATABASE}" RENAME TO "{RESTORE_PREVIOUS}"')
+            await admin.execute(f'ALTER DATABASE "{RESTORE_SCRATCH}" RENAME TO "{DATABASE}"')
+            await admin.execute(f'DROP DATABASE "{RESTORE_PREVIOUS}" WITH (FORCE)')
+        except PostgresError:
+            raise
+        except Exception as exc:
+            message = _scrub(f"{type(exc).__name__}: {exc}", password)
+            raise PostgresError(f"cannot restore the database: {message}") from None
+        finally:
+            await admin.close(timeout=CONNECT_TIMEOUT_S)
+        log.info("postgres database restored", source=str(source))
 
     @property
     def port(self) -> int:
