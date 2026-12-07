@@ -3,8 +3,8 @@
 HOST ?= 127.0.0.1
 PORT ?= 8765
 
-.PHONY: help install db-up db-down migrate revision dev runner demo sandbox-image lint fmt \
-	fmt-check typecheck test check
+.PHONY: help install db-up db-down migrate revision dev runner demo sandbox-image app app-run \
+	lint fmt fmt-check typecheck test check
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -37,6 +37,12 @@ demo: db-up migrate ## Validate the demo course and load it into the database
 
 sandbox-image: ## Build the sandbox image
 	docker build -t clern-sandbox:dev sandbox-image
+
+app: ## Build the Mac application and install it into /Applications
+	./macos/build.sh --install
+
+app-run: ## Run the application's back end in this terminal, without the window (Ctrl+C stops it)
+	uv run python -m clern.desktop run
 
 lint: ## Run ruff
 	uv run ruff check
