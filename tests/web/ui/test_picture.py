@@ -80,13 +80,12 @@ async def test_the_pages_show_a_picture_of_ones_own(
         profile = await page(client, "/stats")
         task = await page(client, f"/tasks/{seeded[FORMAT]}")
         response = await client.get(found.url)
-    # Behind the page and in the day's plan; behind the page and on the learner's card.
+    # In the day's plan and on the learner's card; behind the pages is the valley.
     for shown in (today, profile):
         images = shown.find("img")
-        assert [image.attrs["src"] for image in images] == [found.url, found.url]
+        assert [image.attrs["src"] for image in images] == [found.url]
         assert all(image.attrs["draggable"] == "false" for image in images)
         assert all(image.attrs["alt"] == "" for image in images)
-    # A task is read and solved with nothing behind it.
     assert not task.find("img")
     assert response.status_code == 200
     assert response.content == JPEG
@@ -104,6 +103,6 @@ async def test_without_a_picture_of_ones_own_the_drawn_one(
             today = await page(client, "/")
             response = await client.get("/picture")
         sources = [image.attrs["src"] for image in today.find("img")]
-        assert len(sources) == 2
+        assert len(sources) == 1
         assert all(source.startswith("/static/img/dusk.svg?v=") for source in sources)
         assert response.status_code == 404

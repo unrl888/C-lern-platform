@@ -8,8 +8,6 @@
 {% block head %}{% if editor %}
 <meta name="clern-style-nonce" content="{{ style_nonce() }}">
 {% endif %}{% endblock %}
-{# The task is read and solved: no picture behind it. #}
-{% block backdrop %}{% endblock %}
 {% block shell_class %} shell--narrow{% endblock %}
 {% block main_class %} page--task{% endblock %}
 {% block content %}

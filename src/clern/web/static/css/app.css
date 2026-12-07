@@ -252,46 +252,11 @@ html {
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image: var(--dots);
-  background-size: 22px 22px;
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.5;
   min-height: 100vh;
-}
-
-/* The glow stays where it is while the page scrolls over it. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image: var(--glow-1), var(--glow-2);
-  background-repeat: no-repeat;
-  pointer-events: none;
-}
-
-/* The picture, blurred and faint, behind the page: the field around the cards is a
-   landscape in fog rather than an empty one. It fades out downwards, into the dots. */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.backdrop img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 25%;
-  opacity: var(--backdrop-opacity);
-  filter: blur(14px) saturate(1.15);
-  transform: scale(1.08);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 85%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 85%);
 }
 
 ::selection {
@@ -460,6 +425,204 @@ pre {
 
 .icon--hint {
   color: var(--warn-fill);
+}
+
+/* -- World -------------------------------------------------------------------------- */
+
+/* The valley behind every page: an arch of rock over a river, a floating island, a forest.
+   Day in the light theme, dusk in the dark one. The scene stands still in one picture; what
+   lives in it is laid over that picture: the island bobs, the light under the arch and its
+   rays breathe, the river sparkles, birds cross the sky by day, stars and fireflies twinkle
+   at dusk (Motion). The pictures are baked from the scene's drawing by tools/world, which
+   also says where each one goes; stars and fireflies are drawn here.
+
+   The stage keeps the proportions of the drawing, 1440 × 900, and covers the window: as
+   wide as the window or as tall, whichever is more, cut evenly at the edges. Everything on
+   it is placed in percent of it. */
+.world {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.world__stage {
+  position: absolute;
+  left: calc(50% - max(50vw, 80vh));
+  top: calc(50% - max(31.25vw, 50vh));
+  width: max(100vw, 160vh);
+  height: max(62.5vw, 100vh);
+  background: url("../img/world/day.webp") 0 0 / 100% 100% no-repeat;
+}
+
+:where(.world__stage span) {
+  position: absolute;
+  display: block;
+  background: 0 0 / 100% 100% no-repeat;
+}
+
+.world__island {
+  left: 86.366%;
+  top: 24.93%;
+  width: 8.488%;
+  height: 23.814%;
+  background-image: url("../img/world/day-island.webp");
+}
+
+.world__islet {
+  left: 61.308%;
+  top: 5.07%;
+  width: 4.448%;
+  height: 4.512%;
+  background-image: url("../img/world/day-islet.webp");
+}
+
+.world__bloom {
+  left: 49.128%;
+  top: 14.744%;
+  width: 41.308%;
+  height: 58%;
+  background-image: url("../img/world/day-bloom.webp");
+}
+
+/* The rays and the sparkles are fainter while they stand still than they get at the top
+   of a breath. */
+.world__rays {
+  left: 58.198%;
+  top: 46.977%;
+  width: 22.674%;
+  height: 25.767%;
+  background-image: url("../img/world/day-rays.webp");
+  opacity: 0.5;
+}
+
+.world__sparkles {
+  left: 64.506%;
+  top: 77.628%;
+  width: 7.122%;
+  height: 10.279%;
+  background-image: url("../img/world/day-sparkles.webp");
+  opacity: 0.7;
+}
+
+.world__birds {
+  left: 42.442%;
+  top: 51.442%;
+  width: 8.605%;
+  height: 2.93%;
+  background-image: url("../img/world/day-birds.webp");
+}
+
+/* The lantern on the island: a spark in its place on the island's picture. */
+.world__lantern {
+  left: 58.516%;
+  top: 5.705%;
+  width: 2.291%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff3cc;
+}
+
+/* Stars and fireflies: a dot each on the whole stage. A star is as pale as the dusk
+   around it lets it be. */
+.world__stars,
+.world__fireflies {
+  inset: 0;
+}
+
+.world__stars span,
+.world__fireflies span {
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.world__fireflies span {
+  background: radial-gradient(
+    closest-side,
+    rgb(233 255 181 / 43%),
+    rgb(233 255 181 / 36%) 20%,
+    rgb(233 255 181 / 20%) 40%,
+    rgb(233 255 181 / 7.5%) 60%,
+    rgb(233 255 181 / 2%) 80%,
+    rgb(233 255 181 / 0%)
+  );
+}
+
+.world__stars span:nth-child(1) { left: 20.056%; top: 4.311%; width: 0.167%; background: #b7c5b1; }
+.world__stars span:nth-child(2) { left: 24.938%; top: 10.567%; width: 0.125%; background: #a3b2a0; }
+.world__stars span:nth-child(3) { left: 31.292%; top: 3.178%; width: 0.194%; background: #a3b2a0; }
+.world__stars span:nth-child(4) { left: 36.056%; top: 14.356%; width: 0.111%; background: #8a9a89; }
+.world__stars span:nth-child(5) { left: 42.285%; top: 6.544%; width: 0.153%; background: #9bab99; }
+.world__stars span:nth-child(6) { left: 48.549%; top: 2.344%; width: 0.125%; background: #acbba8; }
+.world__stars span:nth-child(7) { left: 52.694%; top: 16.533%; width: 0.167%; background: #a4b3a1; }
+.world__stars span:nth-child(8) { left: 58.278%; top: 7.689%; width: 0.111%; background: #bccab6; }
+.world__stars span:nth-child(9) { left: 67.965%; top: 3.633%; width: 0.181%; background: #dbe7d1; }
+.world__stars span:nth-child(10) { left: 73.549%; top: 4.344%; width: 0.125%; background: #eaf6df; }
+.world__stars span:nth-child(11) { left: 78.396%; top: 2.767%; width: 0.153%; background: #eaf6df; }
+.world__stars span:nth-child(12) { left: 83.972%; top: 22.133%; width: 0.111%; background: #eaf6df; }
+.world__stars span:nth-child(13) { left: 27.729%; top: 22.144%; width: 0.097%; background: #90a08f; }
+.world__stars span:nth-child(14) { left: 45.785%; top: 25.478%; width: 0.097%; background: #8a9a89; }
+.world__stars span:nth-child(15) { left: 20.778%; top: 17.689%; width: 0.111%; background: #a7b6a4; }
+.world__stars span:nth-child(16) { left: 38.847%; top: 27.711%; width: 0.083%; background: #738575; }
+
+.world__fireflies span:nth-child(1) { left: 5.840%; top: 77.122%; width: 0.819%; }
+.world__fireflies span:nth-child(2) { left: 12.111%; top: 83.822%; width: 0.778%; }
+.world__fireflies span:nth-child(3) { left: 17.653%; top: 76.022%; width: 0.806%; }
+.world__fireflies span:nth-child(4) { left: 23.229%; top: 88.278%; width: 0.764%; }
+.world__fireflies span:nth-child(5) { left: 28.757%; top: 80.456%; width: 0.819%; }
+.world__fireflies span:nth-child(6) { left: 35.028%; top: 86.044%; width: 0.778%; }
+.world__fireflies span:nth-child(7) { left: 41.271%; top: 77.144%; width: 0.792%; }
+.world__fireflies span:nth-child(8) { left: 48.229%; top: 90.500%; width: 0.764%; }
+.world__fireflies span:nth-child(9) { left: 57.236%; top: 83.800%; width: 0.806%; }
+.world__fireflies span:nth-child(10) { left: 77.382%; top: 79.367%; width: 0.792%; }
+.world__fireflies span:nth-child(11) { left: 82.951%; top: 88.278%; width: 0.764%; }
+.world__fireflies span:nth-child(12) { left: 89.174%; top: 77.122%; width: 0.819%; }
+.world__fireflies span:nth-child(13) { left: 94.056%; top: 86.044%; width: 0.778%; }
+.world__fireflies span:nth-child(14) { left: 98.215%; top: 92.700%; width: 0.792%; }
+
+.world__stars,
+.world__fireflies,
+.world__lantern {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .world__stage {
+    background-image: url("../img/world/dusk.webp");
+  }
+
+  .world__island {
+    background-image: url("../img/world/dusk-island.webp");
+  }
+
+  .world__islet {
+    background-image: url("../img/world/dusk-islet.webp");
+  }
+
+  .world__bloom {
+    background-image: url("../img/world/dusk-bloom.webp");
+  }
+
+  .world__rays {
+    background-image: url("../img/world/dusk-rays.webp");
+    opacity: 0.45;
+  }
+
+  .world__sparkles {
+    background-image: url("../img/world/dusk-sparkles.webp");
+    opacity: 0.8;
+  }
+
+  .world__birds {
+    display: none;
+  }
+
+  .world__stars,
+  .world__fireflies,
+  .world__lantern {
+    display: block;
+  }
 }
 
 /* -- The interface is not text ------------------------------------------------------- */
@@ -4791,6 +4954,106 @@ a.bar-list__name {
     transform-origin: 0 0;
     animation: grow 0.6s var(--ease-out) 0.12s backwards;
   }
+
+  /* The world lives (World), slowly and for ever, the way the drawing it comes from
+     does. Only its own pictures move, by transform and opacity, which the browser does
+     without drawing anything again. Every cycle starts where the wall clock says
+     (js/clock.js), so it goes on from page to page instead of starting over. A move is
+     in percent of the picture that moves: 8 and 110 × 30 points of the drawing. */
+  @keyframes world-bob-island {
+    50% {
+      transform: translateY(-3.733%);
+    }
+  }
+
+  @keyframes world-bob-islet {
+    50% {
+      transform: translateY(-19.702%);
+    }
+  }
+
+  @keyframes world-breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes world-fly {
+    to {
+      transform: translate(-88.776%, -113.757%);
+    }
+  }
+
+  @keyframes world-twinkle {
+    0%,
+    100% {
+      opacity: 0.15;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .world__island {
+    animation: world-bob-island 11s ease-in-out var(--world-clock, 0s) infinite;
+  }
+
+  .world__islet {
+    animation: world-bob-islet 11s ease-in-out var(--world-clock, 0s) infinite;
+  }
+
+  .world__bloom,
+  .world__rays,
+  .world__sparkles,
+  .world__lantern {
+    animation: world-breathe 9s ease-in-out var(--world-clock, 0s) infinite;
+  }
+
+  .world__birds {
+    animation: world-fly 30s ease-in-out var(--world-clock, 0s) infinite alternate;
+  }
+
+  .world__stars span,
+  .world__fireflies span {
+    animation: world-twinkle 4s ease-in-out infinite;
+  }
+
+  .world__stars span:nth-child(1) { animation-delay: calc(var(--world-clock, 0s) - 1s); }
+  .world__stars span:nth-child(2) { animation-delay: calc(var(--world-clock, 0s) - 2.5s); }
+  .world__stars span:nth-child(3) { animation-delay: calc(var(--world-clock, 0s) - 0.5s); }
+  .world__stars span:nth-child(4) { animation-delay: calc(var(--world-clock, 0s) - 3.2s); }
+  .world__stars span:nth-child(5) { animation-delay: calc(var(--world-clock, 0s) - 1.8s); }
+  .world__stars span:nth-child(6) { animation-delay: calc(var(--world-clock, 0s) - 2.9s); }
+  .world__stars span:nth-child(7) { animation-delay: calc(var(--world-clock, 0s) - 0.9s); }
+  .world__stars span:nth-child(8) { animation-delay: calc(var(--world-clock, 0s) - 3.6s); }
+  .world__stars span:nth-child(9) { animation-delay: calc(var(--world-clock, 0s) - 1.4s); }
+  .world__stars span:nth-child(10) { animation-delay: calc(var(--world-clock, 0s) - 2.2s); }
+  .world__stars span:nth-child(11) { animation-delay: calc(var(--world-clock, 0s) - 0.3s); }
+  .world__stars span:nth-child(12) { animation-delay: calc(var(--world-clock, 0s) - 3s); }
+  .world__stars span:nth-child(13) { animation-delay: calc(var(--world-clock, 0s) - 1.1s); }
+  .world__stars span:nth-child(14) { animation-delay: calc(var(--world-clock, 0s) - 2.6s); }
+  .world__stars span:nth-child(15) { animation-delay: calc(var(--world-clock, 0s) - 3.9s); }
+  .world__stars span:nth-child(16) { animation-delay: calc(var(--world-clock, 0s) - 0.7s); }
+  .world__fireflies span:nth-child(1) { animation-delay: calc(var(--world-clock, 0s) - 0.4s); }
+  .world__fireflies span:nth-child(2) { animation-delay: calc(var(--world-clock, 0s) - 2.1s); }
+  .world__fireflies span:nth-child(3) { animation-delay: calc(var(--world-clock, 0s) - 1.3s); }
+  .world__fireflies span:nth-child(4) { animation-delay: calc(var(--world-clock, 0s) - 3.4s); }
+  .world__fireflies span:nth-child(5) { animation-delay: calc(var(--world-clock, 0s) - 0.9s); }
+  .world__fireflies span:nth-child(6) { animation-delay: calc(var(--world-clock, 0s) - 2.7s); }
+  .world__fireflies span:nth-child(7) { animation-delay: calc(var(--world-clock, 0s) - 1.8s); }
+  .world__fireflies span:nth-child(8) { animation-delay: calc(var(--world-clock, 0s) - 3.1s); }
+  .world__fireflies span:nth-child(9) { animation-delay: calc(var(--world-clock, 0s) - 0.6s); }
+  .world__fireflies span:nth-child(10) { animation-delay: calc(var(--world-clock, 0s) - 2.4s); }
+  .world__fireflies span:nth-child(11) { animation-delay: calc(var(--world-clock, 0s) - 1.1s); }
+  .world__fireflies span:nth-child(12) { animation-delay: calc(var(--world-clock, 0s) - 3.7s); }
+  .world__fireflies span:nth-child(13) { animation-delay: calc(var(--world-clock, 0s) - 1.6s); }
+  .world__fireflies span:nth-child(14) { animation-delay: calc(var(--world-clock, 0s) - 2.9s); }
 }
 
 /* -- Wide screens ------------------------------------------------------------------- */

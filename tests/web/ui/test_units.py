@@ -297,6 +297,9 @@ def test_policy_is_the_one_asked_for() -> None:
 # --------------------------------------------------------------------------------------
 
 
+TEXT_FILES = {".css", ".js", ".svg"}
+
+
 def own_static_files() -> Iterable[Path]:
     for path in sorted(STATIC_DIR.rglob("*")):
         if path.is_file() and "vendor" not in path.relative_to(STATIC_DIR).parts:
@@ -305,8 +308,12 @@ def own_static_files() -> Iterable[Path]:
 
 def test_own_static_files_load_nothing_from_elsewhere() -> None:
     files = list(own_static_files())
-    assert {path.suffix for path in files} >= {".css", ".js", ".svg"}
+    assert {path.suffix for path in files} >= TEXT_FILES
+    # The rest are pictures, which name nothing.
+    assert {path.suffix for path in files} - TEXT_FILES <= {".webp"}
     for path in files:
+        if path.suffix not in TEXT_FILES:
+            continue
         text = path.read_text()
         if path.suffix == ".svg":
             text = text.replace('xmlns="http://www.w3.org/2000/svg"', "")
@@ -321,15 +328,23 @@ def test_own_static_files_load_nothing_from_elsewhere() -> None:
             assert '.setAttribute("style"' not in text, path
 
 
+def test_the_stylesheet_names_files_that_exist() -> None:
+    css = STATIC_DIR / "css" / "app.css"
+    named = re.findall(r"""url\(\s*['"]?([^)'"]+)""", css.read_text())
+    assert named
+    for name in named:
+        assert (css.parent / name).resolve().is_file(), name
+
+
 @pytest.mark.asyncio
 async def test_a_static_file_named_without_a_version_is_asked_about_again() -> None:
     app = Starlette()
     app.mount("/static", VersionedStaticFiles(directory=STATIC_DIR))
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-        plain = await client.get("/static/img/dusk.svg")
+        plain = await client.get("/static/img/world/day.webp")
         versioned = await client.get("/static/css/app.css?v=0123456789ab")
-        missing = await client.get("/static/img/no-such.svg")
+        missing = await client.get("/static/img/world/no-such.webp")
     assert plain.status_code == 200
     assert plain.headers["cache-control"] == "no-cache"
     assert versioned.status_code == 200

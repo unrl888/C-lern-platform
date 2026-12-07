@@ -10,6 +10,7 @@
 {% block head %}{% endblock %}
 <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ static('css/app.css') }}">
+<script src="{{ static('js/clock.js') }}"></script>
 <script src="{{ static('vendor/htmx/htmx.min.js') }}" defer></script>
 <script type="module" src="{{ static('js/app.js') }}"></script>
 </head>
@@ -21,7 +22,19 @@
 {% set path = request.url.path %}
 {% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
 {% set due = review_due if review_due is defined else 0 %}
-{% block backdrop %}<div class="backdrop" aria-hidden="true"><img src="{{ picture() }}" alt="" draggable="false"></div>{% endblock %}
+{# The valley behind every page (the World section of app.css). #}
+<div class="world" aria-hidden="true">
+  <div class="world__stage">
+    <span class="world__stars">{% for _ in range(16) %}<span></span>{% endfor %}</span>
+    <span class="world__island"><span class="world__lantern"></span></span>
+    <span class="world__islet"></span>
+    <span class="world__bloom"></span>
+    <span class="world__rays"></span>
+    <span class="world__sparkles"></span>
+    <span class="world__birds"></span>
+    <span class="world__fireflies">{% for _ in range(14) %}<span></span>{% endfor %}</span>
+  </div>
+</div>
 <a class="skip-link" href="#main">Перейти к содержимому</a>
 <div class="shell{% block shell_class %}{% endblock %}">
   <aside class="sidebar" aria-label="Главное меню">
