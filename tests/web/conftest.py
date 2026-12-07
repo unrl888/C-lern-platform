@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -16,8 +17,10 @@ type Serve = Callable[[FastAPI], AbstractAsyncContextManager[httpx.AsyncClient]]
 
 
 @pytest.fixture
-def make_settings() -> MakeSettings:
-    """Settings independent of the developer's .env; the database is unreachable by default."""
+def make_settings(tmp_path: Path) -> MakeSettings:
+    """Settings independent of the developer's .env; the database is unreachable by default,
+    and the folder of photos behind the pages is an empty one of the test's own, never the
+    developer's `local/backdrops`."""
 
     def make(**overrides: Any) -> Settings:
         values: dict[str, Any] = {
@@ -28,6 +31,7 @@ def make_settings() -> MakeSettings:
             "log_json": False,
             # The name the in-process client below uses.
             "allowed_hosts": ("testserver",),
+            "backdrops_dir": tmp_path / "backdrops",
         }
         values.update(overrides)
         return Settings(_env_file=None, **values)

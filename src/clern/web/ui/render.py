@@ -2,15 +2,16 @@
 
 Templates get the wording and formatting helpers as globals, `markdown`/`code` filters
 from `clern.web.ui.markup` (the only sources of unescaped markup), `static(path)` for
-cache-busted URLs of static files, `picture()` and `backdrop()` for the addresses of the
-learner's picture and of the photo behind the pages (`clern.web.ui.picture`),
-`style_nonce()` for pages that mount the editor and
+cache-busted URLs of static files, `picture()` for the address of the learner's picture
+(`clern.web.ui.picture`), `backdrop()` and `backdrop_photo()` for the addresses of what
+stands behind the pages and of the same photo sharp (`clern.web.ui.backdrops`; None for
+the valley), `style_nonce()` for pages that mount the editor and
 `htmx_request`: true when htmx asked for the page to swap a part of it in.
 """
 
 import hashlib
 from collections.abc import Mapping
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import parse_qs
@@ -23,7 +24,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from clern.web.headers import style_nonce
-from clern.web.ui import markup, picture, present, results, wording
+from clern.web.ui import backdrops, markup, picture, present, results, wording
 
 WEB_DIR: Final = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR: Final = WEB_DIR / "templates"
@@ -83,13 +84,10 @@ def picture_url(request: Request) -> str | None:
     return found.url if found is not None else None
 
 
-def backdrop_url(request: Request) -> str | None:
-    """The address of the photo behind the pages (`CLERN_BACKDROP`), if there is one."""
+def current_backdrop(request: Request) -> backdrops.Backdrop | None:
+    """The photo behind the pages (`Settings.backdrops_dir`); None: the valley."""
     settings = getattr(request.app.state, "settings", None)
-    found = picture.find_picture(
-        settings.backdrop if settings is not None else None, picture.BACKDROP_URL
-    )
-    return found.url if found is not None else None
+    return backdrops.current(settings.backdrops_dir) if settings is not None else None
 
 
 def is_htmx(request: Request) -> bool:
@@ -134,11 +132,24 @@ ENV: Final = _environment()
 
 
 def render_text(request: Request, template: str, context: Mapping[str, Any]) -> str:
+    @cache
+    def behind() -> backdrops.Backdrop | None:
+        return current_backdrop(request)
+
+    def backdrop() -> str | None:
+        found = behind()
+        return found.url if found is not None else None
+
+    def backdrop_photo() -> str | None:
+        found = behind()
+        return found.photo.url if found is not None else None
+
     return ENV.get_template(template).render(
         request=request,
         style_nonce=lambda: style_nonce(request),
         picture=lambda: picture_url(request),
-        backdrop=lambda: backdrop_url(request),
+        backdrop=backdrop,
+        backdrop_photo=backdrop_photo,
         htmx_request=is_htmx(request),
         **context,
     )

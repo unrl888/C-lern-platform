@@ -12,6 +12,7 @@ JSON API would use.
 
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -20,6 +21,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from clern import services
@@ -51,7 +53,7 @@ from clern.services import (
     leitner,
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
-from clern.web.ui import charts, outline, picture, wording
+from clern.web.ui import backdrops, charts, outline, picture, wording
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.present import size
 from clern.web.ui.render import is_htmx, render
@@ -61,6 +63,7 @@ INT8_MAX: Final = 2**63 - 1
 RECENT_ATTEMPTS: Final = 5
 HISTORY_PAGE: Final = 30
 POLL_WAIT_S: Final = 25
+IMMUTABLE: Final = "private, max-age=31536000, immutable"
 """How long one request of the result fragment waits for a submission to finish."""
 ATTEMPTS_EVENT: Final = "clern-attempts-changed"
 """Sent in `HX-Trigger` when the task's list of attempts changed."""
@@ -573,20 +576,48 @@ async def picture_file(settings: SettingsDep) -> Response:
     return _own_picture(picture.find_picture(settings.picture))
 
 
-@router.get(picture.BACKDROP_URL)
-async def backdrop_file(settings: SettingsDep) -> Response:
-    """The photo behind the pages (`CLERN_BACKDROP`), served like the learner's picture."""
-    return _own_picture(picture.find_picture(settings.backdrop, picture.BACKDROP_URL))
-
-
 def _own_picture(found: picture.Picture | None) -> Response:
     if found is None:
         raise StarletteHTTPException(404)
-    return FileResponse(
-        found.path,
-        media_type=found.media_type,
-        headers={"Cache-Control": "private, max-age=31536000, immutable"},
-    )
+    return _image(found.path, found.media_type)
+
+
+def _image(path: Path, media_type: str, *, settled: bool = True) -> Response:
+    """An image under an address with its version: cached for good. One asked for under
+    another version than its own (a page older than a change) is not kept."""
+    cache = IMMUTABLE if settled else "no-cache"
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache})
+
+
+@router.get(backdrops.URL)
+async def backdrop_file(request: Request, settings: SettingsDep) -> Response:
+    """What stands behind the pages: the chosen photo blurred as chosen (the copy is made
+    now if it is missing), or the photo itself at level 0. With the valley, 404."""
+    found = backdrops.current(settings.backdrops_dir)
+    if found is None:
+        raise StarletteHTTPException(404)
+    path, kind = await run_in_threadpool(backdrops.shown, settings.backdrops_dir, found)
+    return _image(path, kind, settled=request.query_params.get("v") == found.version)
+
+
+@router.get(backdrops.PHOTOS_URL + "/{name}")
+async def backdrop_photo(request: Request, settings: SettingsDep, name: str) -> Response:
+    """A photo of the folder, sharp (the profile's cover); only a name the folder lists."""
+    found = backdrops.find_photo(settings.backdrops_dir, name)
+    if found is None:
+        raise StarletteHTTPException(404)
+    version = request.query_params.get("v")
+    return _image(found.path, found.picture.media_type, settled=version == found.picture.version)
+
+
+@router.get(backdrops.PHOTOS_URL + "/{name}/thumb")
+async def backdrop_thumbnail(request: Request, settings: SettingsDep, name: str) -> Response:
+    """The thumbnail of a photo of the folder, for the gallery on the settings page."""
+    found = backdrops.find_photo(settings.backdrops_dir, name)
+    if found is None:
+        raise StarletteHTTPException(404)
+    path, kind = await run_in_threadpool(backdrops.thumbnail, settings.backdrops_dir, found)
+    return _image(path, kind, settled=request.query_params.get("v") == found.picture.version)
 
 
 # --------------------------------------------------------------------------------------

@@ -33,7 +33,7 @@ def test_defaults_are_safe_for_local_development() -> None:
     assert settings.content_dir == Path("content")
     assert settings.learner_name == ""
     assert settings.picture is None
-    assert settings.backdrop is None
+    assert settings.backdrops_dir == Path("local/backdrops")
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,10 +91,32 @@ def test_reads_the_picture_path(
     monkeypatch: pytest.MonkeyPatch, value: str, expected: Path | None
 ) -> None:
     monkeypatch.setenv("CLERN_PICTURE", value)
-    monkeypatch.setenv("CLERN_BACKDROP", value)
 
     assert Settings().picture == expected
-    assert Settings().backdrop == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("/srv/photos", Path("/srv/photos")),
+        (" pictures/behind ", Path("pictures/behind")),
+        ("~/Pictures/clern", Path.home() / "Pictures/clern"),
+        ("", Path("local/backdrops")),
+        ("   ", Path("local/backdrops")),
+    ],
+)
+def test_reads_the_folder_of_photos_behind_the_pages(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: Path
+) -> None:
+    monkeypatch.setenv("CLERN_BACKDROPS_DIR", value)
+
+    assert Settings().backdrops_dir == expected
+
+
+def test_the_old_single_photo_setting_does_no_harm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLERN_BACKDROP", "local/backdrop.jpg")
+
+    assert not hasattr(Settings(), "backdrop")
 
 
 def test_reads_dotenv_and_environment_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

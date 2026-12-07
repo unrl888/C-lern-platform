@@ -14,6 +14,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 type Environment = Literal["dev", "prod"]
+DEFAULT_BACKDROPS_DIR = Path("local/backdrops")
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
@@ -59,10 +60,11 @@ class Settings(BaseSettings):
     """A picture of one's own (PNG, JPEG or WebP) for the cover of the profile; a relative
     path counts from the working directory. Unset or empty: the cover shows what is
     behind the pages. See `clern.web.ui.picture`."""
-    backdrop: Path | None = None
-    """A photo of one's own (PNG, JPEG or WebP) behind the pages instead of the valley,
-    covering the window and standing still; a relative path counts from the working
-    directory. Unset or empty: the valley. See `clern.web.ui.picture`."""
+    backdrops_dir: Path = DEFAULT_BACKDROPS_DIR
+    """The folder of photos to put behind the pages instead of the valley, and of the
+    choice among them, which is made on the settings page; a relative path counts from
+    the working directory. It need not exist: the first photo added creates it. See
+    `clern.web.ui.backdrops`."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
@@ -108,12 +110,21 @@ class Settings(BaseSettings):
     def _trimmed_name(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("picture", "backdrop", mode="before")
+    @field_validator("picture", mode="before")
     @classmethod
     def _picture_path(cls, value: object) -> object:
         if isinstance(value, str):
             value = value.strip()
             return Path(value).expanduser() if value else None
+        return value
+
+    @field_validator("backdrops_dir", mode="before")
+    @classmethod
+    def _backdrops_path(cls, value: object) -> object:
+        # Empty is the default, not the working directory.
+        if isinstance(value, str):
+            value = value.strip()
+            return Path(value).expanduser() if value else DEFAULT_BACKDROPS_DIR
         return value
 
     @field_validator("timezone", mode="before")

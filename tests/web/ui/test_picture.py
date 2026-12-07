@@ -1,15 +1,16 @@
-"""Pictures of one's own: which files count as one, the addresses that serve them, the
-profile's cover, which shows the learner's picture or else what is behind the pages, and
-the photo that stands behind the pages instead of the valley."""
+"""Pictures of one's own: which files count as one, the address that serves the
+learner's picture, and the profile's cover, which shows the learner's picture or else what
+is behind the pages. The photos behind the pages are in `test_backdrops.py`."""
 
 from pathlib import Path
 
 import pytest
 
-from clern.web.ui import wording
-from clern.web.ui.picture import BACKDROP_URL, MAX_BYTES, find_picture, media_type
+from clern.web.ui import backdrops
+from clern.web.ui.picture import MAX_BYTES, find_picture, media_type
 
 from ...services.support import FORMAT, Seeded
+from .photos import photo_bytes
 from .support import Start, page
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
@@ -55,9 +56,6 @@ def test_only_an_image_file_counts_as_a_picture(tmp_path: Path) -> None:
     assert found is not None
     assert (found.path, found.media_type) == (photo, "image/jpeg")
     assert found.url == f"/picture?v={found.version}"
-    behind = find_picture(photo, BACKDROP_URL)
-    assert behind is not None
-    assert behind.url == f"/backdrop?v={found.version}"
 
 
 def test_a_changed_picture_comes_under_a_new_address(tmp_path: Path) -> None:
@@ -113,74 +111,19 @@ async def test_without_a_picture_of_ones_own_the_valley(
 
 @pytest.mark.db
 @pytest.mark.asyncio(loop_scope="session")
-async def test_a_photo_of_ones_own_stands_behind_the_pages(
-    start: Start, seeded: Seeded, tmp_path: Path
-) -> None:
-    photo = tmp_path / "backdrop.png"
-    photo.write_bytes(PNG)
-    found = find_picture(photo, BACKDROP_URL)
-    assert found is not None
-    async with start(backdrop=photo) as client:
-        today = await page(client, "/")
-        profile = await page(client, "/stats")
-        task = await page(client, f"/tasks/{seeded[FORMAT]}")
-        response = await client.get(found.url)
-    for shown in (today, profile, task):
-        (world,) = shown.find("div", class_="world")
-        assert world.attrs["class"].split() == ["world", "world--photo"]
-        (image,) = shown.find("img", class_="world__photo")
-        assert image.attrs == {
-            "class": "world__photo",
-            "src": found.url,
-            "alt": "",
-            "draggable": "false",
-            "decoding": "sync",
-        }
-        # The valley and all that moves on it are gone.
-        assert not shown.find(class_="world__stage")
-    # The valley's name is not said over a photo; without a picture of one's own the
-    # cover shows the photo.
-    assert wording.WORLD_PLACE not in today.text
-    (cover,) = profile.find("div", class_="profile__cover")
-    assert "profile__cover--world" not in cover.attrs["class"].split()
-    (on_cover,) = [image for image in profile.find("img") if "class" not in image.attrs]
-    assert on_cover.attrs["src"] == found.url
-    assert response.status_code == 200
-    assert response.content == PNG
-    assert response.headers["content-type"] == "image/png"
-    assert "immutable" in response.headers["cache-control"]
-
-
-@pytest.mark.db
-@pytest.mark.asyncio(loop_scope="session")
 async def test_the_learners_picture_still_goes_on_the_cover_over_a_photo(
     start: Start, seeded: Seeded, tmp_path: Path
 ) -> None:
     own = tmp_path / "me.jpg"
     own.write_bytes(JPEG)
-    behind = tmp_path / "backdrop.webp"
-    behind.write_bytes(WEBP)
+    folder = tmp_path / "backdrops"
+    folder.mkdir()
+    (folder / "sea.png").write_bytes(photo_bytes("PNG", (64, 40)))
+    backdrops.write_choice(folder, backdrops.Choice("sea.png"))
     picture = find_picture(own)
     assert picture is not None
-    async with start(picture=own, backdrop=behind) as client:
+    async with start(picture=own, backdrops_dir=folder) as client:
         profile = await page(client, "/stats")
     (on_cover,) = [image for image in profile.find("img") if "class" not in image.attrs]
     assert on_cover.attrs["src"] == picture.url
     assert profile.find("img", class_="world__photo")
-
-
-@pytest.mark.db
-@pytest.mark.asyncio(loop_scope="session")
-async def test_without_a_photo_the_valley_stands_behind_the_pages(
-    start: Start, seeded: Seeded, tmp_path: Path
-) -> None:
-    for setting in (None, tmp_path / "missing.png"):
-        async with start(backdrop=setting) as client:
-            today = await page(client, "/")
-            response = await client.get(BACKDROP_URL)
-        (world,) = today.find("div", class_="world")
-        assert world.attrs["class"] == "world"
-        assert today.find(class_="world__stage")
-        assert not today.find("img")
-        assert wording.WORLD_PLACE in today.text
-        assert response.status_code == 404
