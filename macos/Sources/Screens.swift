@@ -9,11 +9,11 @@ enum Palette {
     static let muted = dynamic(light: rgb(0x59636e), dark: rgb(0x9198a1))
     static let border = dynamic(light: rgb(0x1f2328, 0.12), dark: rgb(0xf0f6fc, 0.10))
     static let warning = dynamic(light: rgb(0xbf8700), dark: rgb(0xd29922))
-    /// The backdrop of every page: a green glow at the top left, a blue one at the top
-    /// right, and a grid of faint dots.
-    static let glowGreen = dynamic(light: rgb(0x8fb8ae, 0.38), dark: rgb(0x27524b, 0.42))
-    static let glowBlue = dynamic(light: rgb(0x0969da, 0.06), dark: rgb(0x1f6feb, 0.13))
-    static let dots = dynamic(light: rgb(0x1f2328, 0.07), dark: rgb(0xf0f6fc, 0.06))
+    /// The backdrop of every page: a green glow above the top left, a warm one below the
+    /// bottom right, and a grid of faint dots.
+    static let glowGreen = dynamic(light: rgb(0x8fb8ae, 0.34), dark: rgb(0x27524b, 0.48))
+    static let glowWarm = dynamic(light: rgb(0xd6924e, 0.10), dark: rgb(0xd6924e, 0.09))
+    static let dots = dynamic(light: rgb(0x1f2328, 0.07), dark: rgb(0xf0f6fc, 0.05))
 
     static func rgb(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(
@@ -37,14 +37,13 @@ class BackdropView: NSView {
         dirtyRect.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         // CSS: radial-gradient(<rx> <ry> at <x> <y>, <colour>, transparent 62%).
-        if effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-            let corner = CGPoint(x: bounds.width * 0.04, y: -bounds.height * 0.06)
-            glow(context, Palette.glowGreen, at: corner, radii: CGSize(width: 900, height: 520))
-        } else {
-            glow(context, Palette.glowGreen, at: .zero, radii: CGSize(width: 520, height: 320))
-        }
         glow(
-            context, Palette.glowBlue, at: CGPoint(x: bounds.maxX, y: 0),
+            context, Palette.glowGreen,
+            at: CGPoint(x: bounds.width * 0.22, y: -bounds.height * 0.12),
+            radii: CGSize(width: 1000, height: 560))
+        glow(
+            context, Palette.glowWarm,
+            at: CGPoint(x: bounds.width * 1.05, y: bounds.height * 1.05),
             radii: CGSize(width: 760, height: 460))
         Palette.dots.setFill()
         let step: CGFloat = 22
