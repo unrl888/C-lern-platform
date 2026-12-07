@@ -1,12 +1,12 @@
-"""What the charts are made of: the shades of the heatmap, the columns of the weekly chart,
-the verdict bars, the review calendar."""
+"""What the charts are made of: the shades of the heatmap, the cells of the current week,
+the columns of the weekly chart, the verdict bars, the review calendar."""
 
 from datetime import date, timedelta
 
 import pytest
 
 from clern.services.review import DueDay
-from clern.services.stats import ActivityDay, VerdictCount
+from clern.services.stats import ActivityDay, StudyWeek, VerdictCount
 from clern.web.ui.charts import (
     BAR,
     CALENDAR_WEEKS,
@@ -20,6 +20,7 @@ from clern.web.ui.charts import (
     nice_top,
     review_calendar,
     verdict_bars,
+    week_strip,
     weekly_chart,
 )
 
@@ -115,6 +116,32 @@ def test_heatmap_leaves_out_days_before_its_first_monday() -> None:
     assert shown[0] == date(2026, 6, 8)
     assert history[0].day == date(2026, 6, 7)  # a Sunday: not shown, not counted
     assert found.total == found.active_days == 181
+
+
+# --------------------------------------------------------------------------------------
+# The current week
+# --------------------------------------------------------------------------------------
+
+
+def test_week_strip() -> None:
+    monday = date(2026, 11, 30)
+    counts = [(1, 0), (0, 0), (2, 1), (0, 0), (0, 3), (7, 2), (0, 0)]
+    week = StudyWeek(
+        today=TODAY,
+        days=[
+            ActivityDay(day=monday + timedelta(days=index), ok=ok, not_ok=other)
+            for index, (ok, other) in enumerate(counts)
+        ],
+        streak=2,
+    )
+    strip = week_strip(week)
+    assert [day.attempts for day in strip.days] == [1, 0, 3, 0, 3, 9, 0]
+    assert [day.level for day in strip.days] == [1, 0, 2, 0, 2, 4, 0]
+    assert [day.today for day in strip.days] == [False] * 5 + [True, False]
+    assert (strip.streak, strip.attempts, strip.today) == (2, 16, 9)
+    assert strip.days[5].title == f"5{NBSP}декабря: верно — 7, с ошибкой — 2"
+    assert strip.days[1].title == f"1{NBSP}декабря: попыток нет"
+    assert strip.days[6].title == f"6{NBSP}декабря"  # still ahead: nothing to say of it
 
 
 # --------------------------------------------------------------------------------------

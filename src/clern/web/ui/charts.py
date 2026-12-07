@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from typing import Final
 
 from clern.services.review import DueDay
-from clern.services.stats import ActivityDay, VerdictCount
+from clern.services.stats import ActivityDay, StudyWeek, VerdictCount
 from clern.web.ui import present, wording
 
 WEEK: Final = 7
@@ -110,6 +110,53 @@ def heatmap(days: Sequence[ActivityDay], today: date) -> Heatmap:
         recent=shown[-RECENT_DAYS:],
         total=sum(item.attempts for item in shown),
         active_days=sum(bool(item.attempts) for item in shown),
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Activity: the current week
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class WeekDay:
+    attempts: int
+    level: int
+    """0-4: the cell's shade."""
+    today: bool
+    title: str
+
+
+@dataclass(frozen=True)
+class WeekStrip:
+    """The current week as seven cells, Monday first, with the streak beside them."""
+
+    days: list[WeekDay]
+    streak: int
+    attempts: int
+    """Judged attempts of the week."""
+    today: int
+    """Judged attempts of today."""
+
+
+def week_strip(week: StudyWeek) -> WeekStrip:
+    days = []
+    for item in week.days:
+        attempts = item.ok + item.not_ok
+        label = present.day(item.day, week.today)
+        days.append(
+            WeekDay(
+                attempts=attempts,
+                level=level(attempts, ATTEMPT_SHADES),
+                today=item.day == week.today,
+                title=label if item.day > week.today else _title(label, item.ok, item.not_ok),
+            )
+        )
+    return WeekStrip(
+        days=days,
+        streak=week.streak,
+        attempts=sum(day.attempts for day in days),
+        today=sum(day.attempts for day in days if day.today),
     )
 
 
