@@ -436,6 +436,51 @@ pre {
   color: var(--warn-fill);
 }
 
+/* -- The interface is not text ------------------------------------------------------- */
+
+/* Menus, tabs, buttons, tiles and other controls are pressed, not read: a double click
+   or a quick series of clicks on them selects nothing. Statements, code, results and
+   tables stay selectable. Never on an ancestor of a text field or of the editor: in
+   WebKit that can make a contenteditable box refuse the caret. */
+.sidebar,
+.crumbs,
+.task-nav,
+.task__meta,
+.segments,
+.line-tabs,
+.button,
+.icon-button,
+.tile,
+.task-row,
+.next-row,
+.option,
+.chip,
+.filters,
+.cells-legend,
+.motto,
+.editor-card__bar,
+.editor-card__foot,
+.answer-card__title,
+.parsons__item,
+.review-item,
+.attempt__link,
+summary,
+label {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Pictures and links stay in the window: dragging one does not carry it away. */
+img,
+a {
+  -webkit-user-drag: none;
+}
+
+img {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* -- Layout ------------------------------------------------------------------------- */
 
 /* The menu on the left, the page beside it. */
