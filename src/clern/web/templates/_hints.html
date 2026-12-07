@@ -1,13 +1,14 @@
 {# Hints revealed so far and the button for the next one. Context: task_id, hints (the
-   revealed ones), hints_total, fresh (just revealed one: focus it), oob (sent alone: the
-   counter in the tab comes along). #}
+   revealed ones), hints_total, fresh (just revealed one: focus it and let it come up),
+   oob (sent alone: the counter in the tab comes along). #}
 {% import "_macros.html" as m %}
 <section id="hints" class="hints" aria-labelledby="hints-title">
   <h2 id="hints-title" class="sr-only">Подсказки</h2>
   {% if hints %}
   <ol class="hint-list">
     {% for hint in hints %}
-    <li class="hint"{% if fresh and loop.last %} tabindex="-1" data-focus-me{% endif %}><span class="hint__label">Подсказка {{ loop.index }}</span><div class="prose">{{ hint|markdown }}</div></li>
+    {% set newest = fresh and loop.last %}
+    <li class="hint{% if newest %} hint--fresh{% endif %}"{% if newest %} tabindex="-1" data-focus-me{% endif %}><span class="hint__label">Подсказка {{ loop.index }}</span><div class="prose">{{ hint|markdown }}</div></li>
     {% endfor %}
   </ol>
   {% else %}

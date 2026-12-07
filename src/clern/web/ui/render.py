@@ -3,7 +3,8 @@
 Templates get the wording and formatting helpers as globals, `markdown`/`code` filters
 from `clern.web.ui.markup` (the only sources of unescaped markup), `static(path)` for
 cache-busted URLs of static files, `picture()` for the address of the learner's picture
-(`clern.web.ui.picture`) and `style_nonce()` for pages that mount the editor.
+(`clern.web.ui.picture`), `style_nonce()` for pages that mount the editor and
+`htmx_request`: true when htmx asked for the page to swap a part of it in.
 """
 
 import hashlib
@@ -65,6 +66,11 @@ def picture_url(request: Request) -> str:
     return found.url if found is not None else static_url(picture.FALLBACK)
 
 
+def is_htmx(request: Request) -> bool:
+    """Whether htmx sent the request, to swap the answer into a page."""
+    return request.headers.get("hx-request") == "true"
+
+
 def letter(index: int) -> str:
     """А, Б, В, ... for the items of a `match` task; numbers after the alphabet runs out."""
     return RUSSIAN_LETTERS[index] if index < len(RUSSIAN_LETTERS) else str(index + 1)
@@ -106,6 +112,7 @@ def render_text(request: Request, template: str, context: Mapping[str, Any]) -> 
         request=request,
         style_nonce=lambda: style_nonce(request),
         picture=lambda: picture_url(request),
+        htmx_request=is_htmx(request),
         **context,
     )
 

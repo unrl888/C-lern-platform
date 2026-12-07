@@ -1,5 +1,7 @@
 {# program, function, fix, fill: a code editor (a textarea without JavaScript) in a card of
-   its own: the file's tab on top, the way to send the code under it, then what came back. #}
+   its own: the file's tab on top, the way to send the code under it, then what came back.
+   A script puts the editor beside the textarea once the page is there. The box around
+   them is there from the start, so the page's opening animation is not disturbed. #}
 {% import "_macros.html" as m %}
 <form class="card work-form editor-card" id="work-form" method="post" action="/tasks/{{ task.id }}/submit" data-busy-group>
   <div class="editor-card__bar">
@@ -7,7 +9,9 @@
     <span class="editor-card__draft" data-editor-draft hidden><span class="editor-card__dot" aria-hidden="true"></span>Черновик сохранён</span>
     <button type="button" class="icon-button icon-button--quiet" data-reset-code hidden title="Вернуть исходный код" aria-label="Вернуть исходный код">{{ m.icon('undo') }}</button>
   </div>
-  <textarea id="source" name="source" class="code-input" rows="16" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" data-editor data-storage-key="clern:code:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">{{ "\n" }}{{ task.code.starter }}</textarea>
+  <div class="editor-card__code">
+    <textarea id="source" name="source" class="code-input" rows="16" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" data-editor data-storage-key="clern:code:{{ task.id }}:v{{ task.version }}{{ draft_suffix }}">{{ "\n" }}{{ task.code.starter }}</textarea>
+  </div>
   <div class="editor-card__foot">
     <span class="editor-card__position"><span data-editor-position></span>C99</span>
     <label class="button button--small" for="out-input">{{ m.icon('terminal', 'icon--small') }}Свой ввод</label>

@@ -870,6 +870,7 @@ async def test_hints_one_by_one(
     assert hints[0] in after.text
     assert "Подсказки 1/2 открыто" in after.text
     assert "Поделите на" not in after.text  # the second hint is still hidden
+    assert not after.find(class_="hint--fresh")  # nothing comes up as a page opens
 
     # With htmx the hints come back alone, and the counter of their tab with them.
     fragment = await post_form(client, f"/tasks/{seeded[AVERAGE]}/hints", htmx=True)
@@ -877,7 +878,10 @@ async def test_hints_one_by_one(
     shown = parse(fragment.text)
     assert "Поделите на" in shown.text
     assert "Открыты все подсказки: 2 из 2." in shown.text
-    assert shown.find("li", class_="hint", tabindex="-1")  # the new one takes focus
+    # The new one takes focus and comes up; the one shown before stays still.
+    assert len(shown.find("li", class_="hint")) == 2
+    assert shown.find("li", class_="hint--fresh", tabindex="-1")
+    assert len(shown.find("li", class_="hint--fresh")) == 1
     assert not shown.find("button")  # nothing left to reveal
     (counter,) = shown.find("span", id="hints-count", hx_swap_oob="true")
     assert "segments__meta" in counter.attrs["class"]

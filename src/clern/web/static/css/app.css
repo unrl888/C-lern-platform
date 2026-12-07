@@ -4674,6 +4674,125 @@ a.bar-list__name {
   filter: brightness(0.92);
 }
 
+/* Short, small, once. As a page opens, its blocks come up one after another; what comes
+   later (a result, a hint, the solution, another lesson, the rating) comes up as it
+   arrives; a tab's panel fades in. What keeps it from glitching:
+   - Glass (a card, a tile, an empty state) neither fades nor moves, and neither does a
+     box around it: below opacity 1 the blur behind the glass is lost or changes until
+     the animation ends, and then snaps back. What is inside the glass moves.
+   - What moves with the page is there from the start. The code editor, which a script
+     puts in a moment later, sits in a box that is (`editor-card__code`).
+   - No animation depends on a class of an element that htmx swaps by its id: htmx gives
+     the new element the old one's classes first and its own 20 ms later, and an
+     animation that starts or stops in between blinks.
+   - What htmx asks for again moves only when it brings something new. A pending result
+     stays still, the attempts too, and the tiles move only when the page itself was
+     loaded (`lessons__tiles--enter`, rendered without HX-Request).
+   - Only a page that opens waits (`--enter-delay`): what arrives later starts at once.
+   - Nothing that is the area under the pointer moves.
+   - `backwards`, not `both`: once done, an animation leaves nothing behind.
+   Who prefers less motion gets none of it. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease-out: cubic-bezier(0.22, 0.8, 0.36, 1);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  /* As the page opens: its blocks without glass in them, and what is inside the glass. */
+  :where(
+    .page > :not(.card, .empty-state, :has(.card, .empty-state, .tile)),
+    .task__top,
+    .task__head,
+    .task__work > .message,
+    .task__foot,
+    .profile__tabs > .segments,
+    .card > *,
+    .empty-state > *,
+    .lessons__tiles--enter :is(.tile > *, .lessons__legend)
+  ) {
+    animation: rise 0.28s var(--ease-out) var(--enter-delay, 0s) backwards;
+  }
+
+  /* One after another, a few hundredths of a second apart, by place on the page. */
+  :where(.page > :nth-child(2), .task__side) {
+    --enter-delay: 0.04s;
+  }
+
+  :where(.page > :nth-child(3), .task__work) {
+    --enter-delay: 0.08s;
+  }
+
+  :where(.page > :nth-child(n + 4), .task__foot) {
+    --enter-delay: 0.12s;
+  }
+
+  :where(.today, .review-columns) > :nth-child(2) {
+    --enter-delay: 0.11s;
+  }
+
+  :where(.today, .review-columns) > :nth-child(3) {
+    --enter-delay: 0.14s;
+  }
+
+  /* What arrives later starts at once: the lesson a tile opens, the rating as it opens, a
+     tab of the profile. */
+  .lessons,
+  .rating,
+  .profile__tabs > .tabbed__panel {
+    --enter-delay: 0s;
+  }
+
+  /* A tab's panel fades in where it stands. So does a table in its scrolling box: a table
+     that moved would make the box scroll. */
+  .task__side > .tabbed__panel,
+  .output > .tabbed__panel {
+    animation: appear 0.2s ease-out;
+  }
+
+  .table-wrap.card > * {
+    animation-name: appear;
+  }
+
+  /* What htmx brings in comes up as it arrives. A pending result, asked for again and
+     again, stays still. */
+  .result--pending {
+    animation: none;
+  }
+
+  .result:not(.result--pending),
+  .result-slot > .message,
+  .hint--fresh,
+  .solution > :not(.confirm) {
+    animation: rise 0.26s var(--ease-out) backwards;
+  }
+
+  /* Bars fill from the left. Both parts of a bar scale from its start, so they stay
+     joined. */
+  .meter rect {
+    transform-box: view-box;
+    transform-origin: 0 0;
+    animation: grow 0.6s var(--ease-out) 0.12s backwards;
+  }
+}
+
 /* -- Wide screens ------------------------------------------------------------------- */
 
 /* A big monitor gets a bigger interface and wider pages, so that a maximized window is

@@ -32,7 +32,9 @@
 </div>
 {% else %}
 <div class="lessons" id="lessons">
-  <div class="lessons__tiles">
+  {# The tiles come up as the page opens, not each time a tile opens a lesson: this box has
+     no id, so htmx gives it no classes of the old one. #}
+  <div class="lessons__tiles{% if not htmx_request %} lessons__tiles--enter{% endif %}">
     <ol class="tiles" aria-label="Уроки курса">
       {% for card in cards %}
       {% set lesson = card.lesson %}

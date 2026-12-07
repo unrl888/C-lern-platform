@@ -54,7 +54,7 @@ from clern.services.errors import Conflict, InputTooLarge, QueueFull
 from clern.web.ui import charts, outline, picture, wording
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.present import size
-from clern.web.ui.render import render
+from clern.web.ui.render import is_htmx, render
 
 INT4_MAX: Final = 2**31 - 1
 INT8_MAX: Final = 2**63 - 1
@@ -91,10 +91,6 @@ TITLES: Final = {
     415: "Не получилось",
     422: "Не получилось",
 }
-
-
-def is_htmx(request: Request) -> bool:
-    return request.headers.get("hx-request") == "true"
 
 
 def message_response(request: Request, status: int, message: str) -> Response:
