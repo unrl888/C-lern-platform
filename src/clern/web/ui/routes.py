@@ -570,7 +570,16 @@ async def stats_page(
 async def picture_file(settings: SettingsDep) -> Response:
     """The learner's picture (`CLERN_PICTURE`). Pages ask for it under an address with
     its version, so it is cached for good; without a picture, 404."""
-    found = picture.find_picture(settings.picture)
+    return _own_picture(picture.find_picture(settings.picture))
+
+
+@router.get(picture.BACKDROP_URL)
+async def backdrop_file(settings: SettingsDep) -> Response:
+    """The photo behind the pages (`CLERN_BACKDROP`), served like the learner's picture."""
+    return _own_picture(picture.find_picture(settings.backdrop, picture.BACKDROP_URL))
+
+
+def _own_picture(found: picture.Picture | None) -> Response:
     if found is None:
         raise StarletteHTTPException(404)
     return FileResponse(

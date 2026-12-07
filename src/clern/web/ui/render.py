@@ -2,8 +2,9 @@
 
 Templates get the wording and formatting helpers as globals, `markdown`/`code` filters
 from `clern.web.ui.markup` (the only sources of unescaped markup), `static(path)` for
-cache-busted URLs of static files, `picture()` for the address of the learner's picture
-(`clern.web.ui.picture`), `style_nonce()` for pages that mount the editor and
+cache-busted URLs of static files, `picture()` and `backdrop()` for the addresses of the
+learner's picture and of the photo behind the pages (`clern.web.ui.picture`),
+`style_nonce()` for pages that mount the editor and
 `htmx_request`: true when htmx asked for the page to swap a part of it in.
 """
 
@@ -82,6 +83,15 @@ def picture_url(request: Request) -> str | None:
     return found.url if found is not None else None
 
 
+def backdrop_url(request: Request) -> str | None:
+    """The address of the photo behind the pages (`CLERN_BACKDROP`), if there is one."""
+    settings = getattr(request.app.state, "settings", None)
+    found = picture.find_picture(
+        settings.backdrop if settings is not None else None, picture.BACKDROP_URL
+    )
+    return found.url if found is not None else None
+
+
 def is_htmx(request: Request) -> bool:
     """Whether htmx sent the request, to swap the answer into a page."""
     return request.headers.get("hx-request") == "true"
@@ -128,6 +138,7 @@ def render_text(request: Request, template: str, context: Mapping[str, Any]) -> 
         request=request,
         style_nonce=lambda: style_nonce(request),
         picture=lambda: picture_url(request),
+        backdrop=lambda: backdrop_url(request),
         htmx_request=is_htmx(request),
         **context,
     )

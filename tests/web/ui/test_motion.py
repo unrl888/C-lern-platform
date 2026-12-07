@@ -169,12 +169,14 @@ def test_the_menu_beside_the_page_is_frosted_once() -> None:
     """A live blur as tall as the window over the valley's twinkling fireflies WebKit
     redraws in strips that flicker. Beside the page the menu blurs nothing: it lays the
     valley blurred by tools/world where the valley is, by the stage's own numbers. Only
-    the bar over the page of a narrow window, which goes up with the page, blurs live."""
+    the bar over the page of a narrow window, which goes up with the page, blurs live,
+    and the menu over a photo of one's own (`world--photo`), behind which nothing moves."""
     beside = [
         rule
         for rule in rules(CSS)
         if any("sidebar" in own_classes(subject) for subject in subjects(rule.selector))
         and not any("max-width" in at for at in rule.at_rules)
+        and "world--photo" not in rule.selector
     ]
     for rule in beside:
         assert not re.search(r"(?:^|;)\s*backdrop-filter\s*:", rule.body), rule.selector
@@ -187,6 +189,20 @@ def test_the_menu_beside_the_page_is_frosted_once() -> None:
     for place in ("--world-left", "--world-top", "--world-width", "--world-height"):
         assert f"var({place})" in stage
         assert f"var({place})" in glass
+
+
+def test_nothing_moves_behind_a_photo_of_ones_own() -> None:
+    """Over a photo the menu blurs live again: that holds while nothing on the photo
+    moves, for the valley's moving layers are not drawn over it (base.html)."""
+    for rule in rules(CSS):
+        if not animation(rule):
+            continue
+        for subject in subjects(rule.selector):
+            assert "world__photo" not in own_classes(subject), rule.selector
+    template = (TEMPLATES_DIR / "base.html").read_text()
+    photo, valley = template.split('class="world__photo"', 1)[1].split("{% else %}", 1)
+    assert "world__stage" not in photo
+    assert "world__stage" in valley.split("{% endif %}", 1)[0]
 
 
 def test_who_prefers_less_motion_gets_none() -> None:

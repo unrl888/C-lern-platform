@@ -16,7 +16,9 @@
 <div class="today-top">
   <div class="float-chips">
     <p class="float-chip"><span class="by-day">{{ m.icon('sun') }}</span><span class="by-dusk">{{ m.icon('moon') }}</span>{{ P.weekday(stats.today) }}</p>
+    {% if not backdrop() %}
     <p class="float-chip" aria-hidden="true">{{ m.icon('compass') }}{{ W.WORLD_PLACE }} · <span class="by-day">день</span><span class="by-dusk">сумерки</span></p>
+    {% endif %}
   </div>
 
   <header class="hero">

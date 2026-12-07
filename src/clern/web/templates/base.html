@@ -22,8 +22,14 @@
 {% set path = request.url.path %}
 {% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
 {% set due = review_due if review_due is defined else 0 %}
-{# The valley behind every page (the World section of app.css). #}
-<div class="world" aria-hidden="true">
+{# Behind every page (the World section of app.css): a photo of one's own
+   (CLERN_BACKDROP), or the valley. The photo is decoded before the page is first drawn,
+   so that going from page to page it never blinks. #}
+{% set photo = backdrop() %}
+<div class="world{% if photo %} world--photo{% endif %}" aria-hidden="true">
+  {% if photo %}
+  <img class="world__photo" src="{{ photo }}" alt="" draggable="false" decoding="sync">
+  {% else %}
   <div class="world__stage">
     <span class="world__stars">{% for _ in range(16) %}<span></span>{% endfor %}</span>
     <span class="world__island"><span class="world__lantern"></span></span>
@@ -34,6 +40,7 @@
     <span class="world__birds"></span>
     <span class="world__fireflies">{% for _ in range(14) %}<span></span>{% endfor %}</span>
   </div>
+  {% endif %}
 </div>
 <a class="skip-link" href="#main">Перейти к содержимому</a>
 <div class="shell{% block shell_class %}{% endblock %}">

@@ -684,6 +684,18 @@ pre {
   }
 }
 
+/* A photo of one's own instead of the valley (CLERN_BACKDROP): it covers the window and
+   stands still. What is cut off is cut a little more from the top than from the bottom:
+   in a landscape the sky is above, the land and what stands on it lower down. */
+.world__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 60%;
+}
+
 /* -- The interface is not text ------------------------------------------------------- */
 
 /* Menus, tabs, buttons, tiles and other controls are pressed, not read: a double click
@@ -772,6 +784,13 @@ img {
       linear-gradient(var(--glass-menu), var(--glass-menu)),
       url("../img/world/dusk-glass.webp");
   }
+}
+
+/* Over a photo of one's own nothing moves behind the menu: it blurs live. */
+.world--photo ~ .shell .sidebar {
+  background: var(--glass-menu);
+  -webkit-backdrop-filter: var(--blur-menu);
+  backdrop-filter: var(--blur-menu);
 }
 
 .brand {

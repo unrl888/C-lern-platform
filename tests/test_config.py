@@ -33,6 +33,7 @@ def test_defaults_are_safe_for_local_development() -> None:
     assert settings.content_dir == Path("content")
     assert settings.learner_name == ""
     assert settings.picture is None
+    assert settings.backdrop is None
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,8 +91,10 @@ def test_reads_the_picture_path(
     monkeypatch: pytest.MonkeyPatch, value: str, expected: Path | None
 ) -> None:
     monkeypatch.setenv("CLERN_PICTURE", value)
+    monkeypatch.setenv("CLERN_BACKDROP", value)
 
     assert Settings().picture == expected
+    assert Settings().backdrop == expected
 
 
 def test_reads_dotenv_and_environment_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

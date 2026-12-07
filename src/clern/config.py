@@ -57,8 +57,12 @@ class Settings(BaseSettings):
     """How the interface addresses the learner (`Привет, Алекс`). Empty: by no name."""
     picture: Path | None = None
     """A picture of one's own (PNG, JPEG or WebP) for the cover of the profile; a relative
-    path counts from the working directory. Unset or empty: the cover shows the valley
+    path counts from the working directory. Unset or empty: the cover shows what is
     behind the pages. See `clern.web.ui.picture`."""
+    backdrop: Path | None = None
+    """A photo of one's own (PNG, JPEG or WebP) behind the pages instead of the valley,
+    covering the window and standing still; a relative path counts from the working
+    directory. Unset or empty: the valley. See `clern.web.ui.picture`."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
@@ -104,7 +108,7 @@ class Settings(BaseSettings):
     def _trimmed_name(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("picture", mode="before")
+    @field_validator("picture", "backdrop", mode="before")
     @classmethod
     def _picture_path(cls, value: object) -> object:
         if isinstance(value, str):
