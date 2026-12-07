@@ -1,9 +1,11 @@
 /* clern — the one stylesheet of the interface.
  *
- * GitHub's palette, square cells as the recurring motif (the logo, a task's status, a day
- * of activity, a review stage) and glass: translucent cards over a dotted backdrop with a
- * soft glow. The menu stands on the left; a page is a column of cards. Dark and light
- * themes are the same rules over different custom properties, chosen by
+ * A living world behind glass. The pages stand over a valley drawn in the manner of a
+ * picture book (World): by day in the light theme, at dusk in the dark one. Over it float
+ * panes of frosted glass, the menu on the left and a page's cards, with green as the one
+ * colour of action. Square cells are the recurring motif (the logo, a task's status, a day
+ * of activity, a review stage), raised a little when filled and pressed in when empty. Dark
+ * and light themes are the same rules over different custom properties, chosen by
  * prefers-color-scheme. No inline styles anywhere: the Content Security Policy forbids
  * them, so everything visual lives here. */
 
@@ -17,111 +19,138 @@
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
     monospace;
 
-  --bg: #ffffff;
-  --surface: #f6f8fa;
-  --surface-2: #eff2f5;
-  --surface-3: #e4e8ec;
-  --glass: rgb(255 255 255 / 72%);
-  --glass-hover: rgb(255 255 255 / 92%);
-  --glass-menu: rgb(246 248 250 / 70%);
-  --well: rgb(246 248 250 / 85%);
-  --fg: #1f2328;
-  --fg-strong: #1f2328;
-  --fg-soft: #3d444d;
-  --muted: #59636e;
-  --subtle: #6e7781;
-  --border: rgb(31 35 40 / 12%);
-  --border-strong: rgb(31 35 40 / 22%);
-  --line: rgb(31 35 40 / 8%);
-  --hover: rgb(31 35 40 / 4%);
-  --track: rgb(31 35 40 / 8%);
-  --chosen: rgb(31 35 40 / 7%);
-  --chosen-ring: rgb(31 35 40 / 6%);
-  --segments: rgb(31 35 40 / 5%);
-  --segment: #ffffff;
+  /* Day. */
+  --bg: #dfeee4;
+  --surface: #f3f8f1;
+  --surface-2: #e9f1e7;
+  --surface-3: #dce8da;
+  /* Glass: a card, the menu, a chip or a button that floats over the world. */
+  --glass: rgb(250 253 248 / 72%);
+  --glass-hover: rgb(255 255 255 / 84%);
+  --glass-edge: rgb(255 255 255 / 80%);
+  --glass-menu: rgb(248 252 246 / 62%);
+  --glass-menu-edge: rgb(255 255 255 / 70%);
+  --glass-float: rgb(255 255 255 / 58%);
+  --glass-float-edge: rgb(255 255 255 / 80%);
+  /* Without blur, for what stands over the world inside a block that comes up as the
+     page opens (Motion): it is not glass, and the blur would be lost while it moves. */
+  --glass-plain: rgb(255 255 255 / 68%);
+  --well: rgb(255 255 255 / 70%);
+  --well-edge: rgb(255 255 255 / 90%);
+  --pane: rgb(255 255 255 / 50%);
+  --pane-edge: rgb(255 255 255 / 75%);
+  --fg: #10281c;
+  --fg-strong: #0e2619;
+  --fg-soft: #2f4a3b;
+  --muted: #3f5949;
+  --subtle: #5b7364;
+  --hello: #2f5a42;
+  --border: rgb(20 60 36 / 12%);
+  --border-strong: rgb(20 60 36 / 22%);
+  --line: rgb(20 60 36 / 10%);
+  --hover: rgb(255 255 255 / 45%);
+  --track: rgb(20 60 36 / 8%);
+  --chosen: rgb(255 255 255 / 85%);
+  --chosen-shadow: inset 0 1px 0 #ffffff, 0 6px 18px rgb(28 64 44 / 12%);
+  --segments: rgb(20 60 36 / 6%);
+  --segment: rgb(255 255 255 / 90%);
+  --segment-shadow: inset 0 1px 0 #ffffff, 0 2px 8px rgb(28 64 44 / 12%);
 
-  --accent: #0969da;
-  --accent-hover: #0550ae;
-  --accent-soft: rgb(9 105 218 / 7%);
-  --accent-border: rgb(9 105 218 / 45%);
-  --accent-fg: #ffffff;
-  --focus: #0969da;
-  --pill: rgb(9 105 218 / 10%);
-  --pill-fg: #0969da;
-  --count: #0969da;
-  --tab: #fd8c73;
-  --warm: #9a6700;
+  --accent: #1f5f3c;
+  --accent-hover: #164a2d;
+  --accent-soft: rgb(47 125 76 / 8%);
+  --accent-border: rgb(47 125 76 / 40%);
+  --icon: #2f7d4c;
+  --focus: #1f5f3c;
+  --pill: rgb(47 125 76 / 12%);
+  --pill-fg: #1f5f3c;
+  --count: #2f7d4c;
+  --count-fg: #ffffff;
+  --tab: #2f7d4c;
+  --warm: #9a6612;
 
-  --primary: #1f883d;
-  --primary-hover: #1a7f37;
+  --primary: #1f5f3c;
+  --primary-hover: #194f32;
   --primary-fg: #ffffff;
-  --primary-border: rgb(31 35 40 / 12%);
-  --primary-glow: 0 6px 18px rgb(31 136 61 / 24%);
-  --button: rgb(31 35 40 / 3%);
-  --button-hover: rgb(31 35 40 / 7%);
-  --button-border: rgb(31 35 40 / 16%);
+  --primary-glow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px rgb(31 95 60 / 28%);
+  --primary-glow-big: inset 0 1px 0 rgb(255 255 255 / 25%), 0 14px 34px rgb(31 95 60 / 35%);
+  --button: rgb(255 255 255 / 72%);
+  --button-hover: rgb(255 255 255 / 92%);
+  --button-border: rgb(255 255 255 / 95%);
+  --button-shadow: 0 6px 16px rgb(28 64 44 / 10%);
 
-  --ok: #1a7f37;
-  --ok-soft: rgb(26 127 55 / 8%);
-  --ok-border: rgb(26 127 55 / 34%);
-  --ok-fill: #2da44e;
-  --warn: #9a6700;
-  --warn-soft: rgb(154 103 0 / 8%);
-  --warn-border: rgb(154 103 0 / 36%);
-  --warn-fill: #bf8700;
-  --bad: #d1242f;
-  --bad-soft: rgb(209 36 47 / 7%);
-  --bad-border: rgb(209 36 47 / 32%);
-  --bad-fill: #d1242f;
-  --neutral-soft: rgb(110 118 129 / 10%);
-  --neutral-border: rgb(110 118 129 / 34%);
-  --neutral-fill: #818b98;
-  --info-soft: rgb(9 105 218 / 6%);
+  --ok: #1d6e3d;
+  --ok-soft: rgb(47 125 76 / 10%);
+  --ok-border: rgb(47 125 76 / 34%);
+  --ok-fill: #3d9a5b;
+  --warn: #8a5a0e;
+  --warn-soft: rgb(183 121 31 / 11%);
+  --warn-border: rgb(183 121 31 / 40%);
+  --warn-fill: #b7791f;
+  --bad: #b02a2a;
+  --bad-soft: rgb(196 48 48 / 8%);
+  --bad-border: rgb(196 48 48 / 32%);
+  --bad-fill: #cf4a40;
+  --neutral-soft: rgb(63 89 73 / 10%);
+  --neutral-border: rgb(63 89 73 / 30%);
+  --neutral-fill: #7d9184;
+  --info-soft: rgb(47 125 76 / 7%);
 
-  /* Cells: an empty one, four steps of growth and a fifth for the last review stage. In
-     the light theme they darken as they grow, in the dark one they brighten. */
-  --cell-0: #eff2f5;
-  --cell-1: #aceebb;
-  --cell-2: #4ac26b;
-  --cell-3: #2da44e;
-  --cell-4: #116329;
-  --cell-5: #0a3d1c;
-  --cell-edge: rgb(31 35 40 / 9%);
-  --cell-2-fg: #1f2328;
-  --cell-3-fg: #1f2328;
+  /* Cells: an empty one, four steps of growth and a fifth for the last review stage. By
+     day they darken as they grow, at dusk they brighten. A filled cell stands up a little,
+     an empty one is pressed in. Review stages have shades of their own. */
+  --cell-0: rgb(20 60 36 / 7%);
+  --cell-1: #b9dea0;
+  --cell-2: #8cc77f;
+  --cell-3: #5fae6a;
+  --cell-4: #2f7d4c;
+  --cell-raised: inset 0 1px 0 rgb(255 255 255 / 38%), 0 2px 4px rgb(20 60 36 / 22%);
+  --cell-pressed: inset 0 1px 2px rgb(20 60 36 / 18%);
+  --cell-tried: rgb(255 255 255 / 90%);
+  --cell-drop: 0 2px 4px rgb(20 60 36 / 12%);
+  --cell-raised-big: inset 0 1px 0 rgb(255 255 255 / 45%), inset 0 -2px 0 rgb(16 40 28 / 12%),
+    0 3px 8px rgb(20 60 36 / 18%);
+  --cell-pressed-big: inset 0 1px 3px rgb(20 60 36 / 20%);
+  --stage-1: #b9dea0;
+  --stage-2: #8cc77f;
+  --stage-3: #5fae6a;
+  --stage-4: #2f7d4c;
+  --stage-5: #1f5f3c;
+  --cell-2-fg: #10281c;
+  --cell-3-fg: #10281c;
   --cell-on-fg: #ffffff;
-  --dot-on: #59636e;
-  --dot-off: #d1d9e0;
+  --dot-on: #3f5949;
+  --dot-off: rgb(20 60 36 / 16%);
 
-  --code-bg: rgb(246 248 250 / 85%);
-  --code-fg: #1f2328;
-  --code-gutter: #6e7781;
-  --code-mark: rgb(209 36 47 / 8%);
-  --code-mark-gutter: #d1242f;
-  --output-bg: rgb(246 248 250 / 55%);
-  --selection: rgb(9 105 218 / 22%);
+  --code-bg: rgb(250 253 248 / 82%);
+  --code-fg: #10281c;
+  --code-gutter: #6b8274;
+  --code-mark: rgb(196 48 48 / 8%);
+  --code-mark-gutter: #cf4a40;
+  --output-bg: rgb(255 255 255 / 45%);
+  --selection: rgb(47 125 76 / 22%);
 
   /* Syntax colours (Pygments classes and CodeMirror's tok-* classes). */
-  --syn-keyword: #cf222e;
-  --syn-type: #cf222e;
-  --syn-string: #0a3069;
-  --syn-escape: #0550ae;
-  --syn-number: #0550ae;
-  --syn-comment: #59636e;
-  --syn-preproc: #cf222e;
-  --syn-function: #8250df;
+  --syn-keyword: #c42b4b;
+  --syn-type: #c42b4b;
+  --syn-string: #0d4f7c;
+  --syn-escape: #1b5fa8;
+  --syn-number: #1b5fa8;
+  --syn-comment: #62786a;
+  --syn-preproc: #c42b4b;
+  --syn-function: #7445c4;
 
-  --glow-1: radial-gradient(1000px 560px at 22% -12%, rgb(143 184 174 / 34%), transparent 62%);
-  --glow-2: radial-gradient(760px 460px at 105% 105%, rgb(214 146 78 / 10%), transparent 60%);
-  --dots: radial-gradient(rgb(31 35 40 / 7%) 1px, transparent 1.4px);
-  --backdrop-opacity: 0.22;
-
-  --radius: 16px;
-  --radius-field: 10px;
-  --radius-small: 10px;
-  --radius-cell: 3px;
-  --shadow: 0 8px 24px rgb(31 35 40 / 8%);
-  --blur: blur(16px);
+  --radius: 26px;
+  --radius-field: 14px;
+  --radius-small: 12px;
+  --radius-cell: 4px;
+  --shadow: inset 0 1px 0 #ffffff, 0 24px 60px rgb(24 58 38 / 20%);
+  --shadow-menu: inset 0 1px 0 rgb(255 255 255 / 85%), 0 24px 60px rgb(28 64 44 / 18%);
+  --shadow-float: 0 10px 28px rgb(28 64 44 / 12%);
+  --blur: blur(22px) saturate(140%);
+  --blur-menu: blur(24px) saturate(140%);
+  --blur-float: blur(16px);
+  --text-glow: none;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -130,109 +159,131 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
+  --frame: 1.25rem;
   --menu-width: 14.5rem;
   --menu-narrow: 5.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
+  /* Dusk. */
   :root {
-    --bg: #0d1117;
-    --surface: #161b22;
-    --surface-2: #1c2128;
-    --surface-3: #262c36;
-    --glass: rgb(19 26 30 / 60%);
-    --glass-hover: rgb(30 39 45 / 72%);
-    --glass-menu: rgb(1 4 9 / 45%);
-    --well: rgb(1 4 9 / 45%);
-    --fg: #e6edf3;
-    --fg-strong: #f0f6fc;
-    --fg-soft: #c9d1d9;
-    --muted: #9198a1;
-    --subtle: #7d8590;
-    --border: rgb(240 246 252 / 8%);
-    --border-strong: rgb(240 246 252 / 14%);
-    --line: rgb(240 246 252 / 7%);
-    --hover: rgb(240 246 252 / 5%);
-    --track: rgb(240 246 252 / 8%);
-    --chosen: rgb(240 246 252 / 9%);
-    --chosen-ring: rgb(240 246 252 / 7%);
-    --segments: rgb(1 4 9 / 40%);
-    --segment: rgb(240 246 252 / 11%);
+    --bg: #0f2a20;
+    --surface: #15342a;
+    --surface-2: #1a3d31;
+    --surface-3: #224a3c;
+    --glass: rgb(10 30 21 / 56%);
+    --glass-hover: rgb(16 42 30 / 66%);
+    --glass-edge: rgb(214 240 200 / 14%);
+    --glass-menu: rgb(10 30 21 / 48%);
+    --glass-menu-edge: rgb(214 240 200 / 16%);
+    --glass-float: rgb(10 30 21 / 44%);
+    --glass-float-edge: rgb(214 240 200 / 18%);
+    --glass-plain: rgb(10 30 21 / 60%);
+    --well: rgb(214 240 200 / 7%);
+    --well-edge: rgb(214 240 200 / 12%);
+    --pane: rgb(214 240 200 / 6%);
+    --pane-edge: rgb(214 240 200 / 12%);
+    --fg: #eef5e6;
+    --fg-strong: #f6f3e2;
+    --fg-soft: #c9dccb;
+    --muted: #a9c2ae;
+    --subtle: #8ba493;
+    --hello: #b9dca0;
+    --border: rgb(214 240 200 / 12%);
+    --border-strong: rgb(214 240 200 / 20%);
+    --line: rgb(214 240 200 / 12%);
+    --hover: rgb(214 240 200 / 8%);
+    --track: rgb(214 240 200 / 10%);
+    --chosen: rgb(214 240 200 / 14%);
+    --chosen-shadow: inset 0 0 0 1px rgb(214 240 200 / 20%), 0 6px 18px rgb(0 0 0 / 25%);
+    --segments: rgb(0 0 0 / 22%);
+    --segment: rgb(214 240 200 / 14%);
+    --segment-shadow: inset 0 0 0 1px rgb(214 240 200 / 18%), 0 2px 8px rgb(0 0 0 / 20%);
 
-    --accent: #4493f8;
-    --accent-hover: #79b8ff;
-    --accent-soft: rgb(56 139 253 / 9%);
-    --accent-border: rgb(56 139 253 / 55%);
-    --accent-fg: #ffffff;
-    --focus: #4493f8;
-    --pill: rgb(56 139 253 / 16%);
-    --pill-fg: #79c0ff;
-    --count: #1f6feb;
-    --tab: #f78166;
-    --warm: #d6a76c;
+    --accent: #c6ec9a;
+    --accent-hover: #ddf6c0;
+    --accent-soft: rgb(198 236 154 / 9%);
+    --accent-border: rgb(198 236 154 / 40%);
+    --icon: #c6ec9a;
+    --focus: #c6ec9a;
+    --pill: rgb(198 236 154 / 14%);
+    --pill-fg: #c6ec9a;
+    --count: #c6ec9a;
+    --count-fg: #0f2a1c;
+    --tab: #c6ec9a;
+    --warm: #e3b341;
 
-    --primary: #238636;
-    --primary-hover: #2ea043;
-    --primary-fg: #ffffff;
-    --primary-border: rgb(126 231 135 / 28%);
-    --primary-glow: 0 8px 24px rgb(35 134 54 / 32%);
-    --button: rgb(240 246 252 / 5%);
-    --button-hover: rgb(240 246 252 / 10%);
-    --button-border: rgb(240 246 252 / 14%);
+    --primary: #c6ec9a;
+    --primary-hover: #d6f3b4;
+    --primary-fg: #0f2a1c;
+    --primary-glow: inset 0 1px 0 rgb(255 255 255 / 50%), 0 10px 24px rgb(198 236 154 / 16%);
+    --primary-glow-big: inset 0 1px 0 rgb(255 255 255 / 50%), 0 14px 34px rgb(198 236 154 / 22%);
+    --button: rgb(214 240 200 / 10%);
+    --button-hover: rgb(214 240 200 / 17%);
+    --button-border: rgb(214 240 200 / 22%);
+    --button-shadow: none;
 
-    --ok: #3fb950;
-    --ok-soft: rgb(46 160 67 / 11%);
-    --ok-border: rgb(46 160 67 / 38%);
-    --ok-fill: #3fb950;
-    --warn: #d29922;
-    --warn-soft: rgb(187 128 9 / 12%);
-    --warn-border: rgb(210 153 34 / 40%);
-    --warn-fill: #d29922;
-    --bad: #ff7b72;
-    --bad-soft: rgb(248 81 73 / 9%);
-    --bad-border: rgb(248 81 73 / 36%);
-    --bad-fill: #f85149;
-    --neutral-soft: rgb(110 118 129 / 13%);
-    --neutral-border: rgb(145 152 161 / 36%);
-    --neutral-fill: #6e7681;
-    --info-soft: rgb(56 139 253 / 7%);
+    --ok: #9ddf8e;
+    --ok-soft: rgb(124 196 111 / 12%);
+    --ok-border: rgb(124 196 111 / 38%);
+    --ok-fill: #6cc070;
+    --warn: #e9c063;
+    --warn-soft: rgb(227 179 65 / 12%);
+    --warn-border: rgb(227 179 65 / 40%);
+    --warn-fill: #e3b341;
+    --bad: #ff9a8a;
+    --bad-soft: rgb(255 120 100 / 10%);
+    --bad-border: rgb(255 120 100 / 36%);
+    --bad-fill: #f0645a;
+    --neutral-soft: rgb(169 194 174 / 12%);
+    --neutral-border: rgb(169 194 174 / 32%);
+    --neutral-fill: #7d9a86;
+    --info-soft: rgb(198 236 154 / 7%);
 
-    --cell-0: #1c2128;
-    --cell-1: #0e4429;
-    --cell-2: #006d32;
-    --cell-3: #26a641;
-    --cell-4: #39d353;
-    --cell-5: #7ee787;
-    --cell-edge: rgb(240 246 252 / 8%);
-    --cell-2-fg: #e6edf3;
-    --cell-3-fg: #0d1117;
-    --cell-on-fg: #0d1117;
-    --dot-on: #9198a1;
-    --dot-off: #30363d;
+    --cell-0: rgb(255 255 255 / 5%);
+    --cell-1: #2f5f43;
+    --cell-2: #3f8f5a;
+    --cell-3: #6cc070;
+    --cell-4: #b5e68a;
+    --cell-raised: inset 0 1px 0 rgb(255 255 255 / 30%), 0 2px 6px rgb(0 0 0 / 35%);
+    --cell-pressed: inset 0 1px 2px rgb(0 0 0 / 45%);
+    --cell-tried: rgb(255 255 255 / 6%);
+    --cell-drop: 0 2px 6px rgb(0 0 0 / 25%);
+    --cell-raised-big: inset 0 1px 0 rgb(255 255 255 / 32%), inset 0 -2px 0 rgb(0 0 0 / 15%),
+      0 4px 10px rgb(0 0 0 / 35%);
+    --cell-pressed-big: inset 0 1px 3px rgb(0 0 0 / 50%);
+    --stage-1: #3f7a52;
+    --stage-2: #4f9c5f;
+    --stage-3: #6cc070;
+    --stage-4: #93d77f;
+    --stage-5: #b5e68a;
+    --cell-2-fg: #eef5e6;
+    --cell-3-fg: #0f2a1c;
+    --cell-on-fg: #0f2a1c;
+    --dot-on: #a9c2ae;
+    --dot-off: rgb(214 240 200 / 16%);
 
-    --code-bg: rgb(1 4 9 / 50%);
-    --code-fg: #e6edf3;
-    --code-gutter: #7d8590;
-    --code-mark: rgb(248 81 73 / 10%);
-    --code-mark-gutter: #f85149;
-    --output-bg: rgb(1 4 9 / 22%);
-    --selection: rgb(56 139 253 / 35%);
+    --code-bg: rgb(4 16 11 / 52%);
+    --code-fg: #eef5e6;
+    --code-gutter: #7f998a;
+    --code-mark: rgb(255 120 100 / 10%);
+    --code-mark-gutter: #f0645a;
+    --output-bg: rgb(4 16 11 / 26%);
+    --selection: rgb(198 236 154 / 25%);
 
-    --syn-keyword: #ff7b72;
-    --syn-type: #ff7b72;
-    --syn-string: #a5d6ff;
-    --syn-escape: #79c0ff;
-    --syn-number: #79c0ff;
-    --syn-comment: #8b949e;
-    --syn-preproc: #ff7b72;
-    --syn-function: #d2a8ff;
+    --syn-keyword: #ff8b80;
+    --syn-type: #ff8b80;
+    --syn-string: #a9d8ff;
+    --syn-escape: #86c6ff;
+    --syn-number: #86c6ff;
+    --syn-comment: #8ea597;
+    --syn-preproc: #ff8b80;
+    --syn-function: #d6b3ff;
 
-    --glow-1: radial-gradient(1000px 560px at 22% -12%, rgb(39 82 75 / 48%), transparent 62%);
-    --glow-2: radial-gradient(760px 460px at 105% 105%, rgb(214 146 78 / 9%), transparent 60%);
-    --dots: radial-gradient(rgb(240 246 252 / 5%) 1px, transparent 1.4px);
-    --backdrop-opacity: 0.15;
-
-    --shadow: inset 0 1px 0 rgb(240 246 252 / 5%), 0 16px 40px rgb(1 4 9 / 32%);
+    --shadow: inset 0 1px 0 rgb(214 240 200 / 10%), 0 24px 60px rgb(0 0 0 / 35%);
+    --shadow-menu: inset 0 1px 0 rgb(214 240 200 / 12%), 0 24px 60px rgb(0 0 0 / 35%);
+    --shadow-float: 0 10px 28px rgb(0 0 0 / 22%);
+    --text-glow: 0 2px 30px rgb(6 20 14 / 45%);
   }
 }
 
@@ -672,35 +723,40 @@ img {
 
 /* -- Layout ------------------------------------------------------------------------- */
 
-/* The menu on the left, the page beside it. */
+/* The menu on the left, a pane of glass floating over the world; the page beside it. */
 .shell {
   display: flex;
   align-items: flex-start;
+  gap: var(--frame);
   min-height: 100vh;
+  padding-left: var(--frame);
 }
 
 .sidebar {
   flex: none;
   position: sticky;
-  top: 0;
+  top: var(--frame);
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
   width: var(--menu-width);
-  height: 100vh;
-  padding: 1.375rem 0.875rem 1.125rem;
+  height: calc(100vh - 2 * var(--frame));
+  margin-block: var(--frame);
+  padding: 1.375rem 0.875rem 1rem;
   overflow-y: auto;
+  border: 1px solid var(--glass-menu-edge);
+  border-radius: 28px;
   background: var(--glass-menu);
-  border-right: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-menu);
+  -webkit-backdrop-filter: var(--blur-menu);
+  backdrop-filter: var(--blur-menu);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0 0.625rem;
+  padding: 0 0.75rem;
   color: var(--fg-strong);
   font-size: 1.0625rem;
   font-weight: 600;
@@ -753,9 +809,9 @@ img {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: 2.625rem;
-  padding: 0 var(--space-3);
-  border-radius: 12px;
+  height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 16px;
   color: var(--muted);
   font-weight: 500;
 }
@@ -768,26 +824,27 @@ img {
 
 .menu__link[aria-current] {
   background: var(--chosen);
-  box-shadow: inset 0 0 0 1px var(--chosen-ring);
-  color: var(--fg-strong);
+  box-shadow: var(--chosen-shadow);
+  color: var(--fg);
+  font-weight: 600;
 }
 
 .menu__link[aria-current] .icon {
-  color: var(--accent);
+  color: var(--icon);
 }
 
 .menu__count {
   min-width: 1.375rem;
-  height: 1.25rem;
+  height: 1.375rem;
   margin-left: auto;
   padding: 0 0.4375rem;
   border-radius: 999px;
-  background: var(--pill);
-  color: var(--pill-fg);
+  background: var(--count);
+  color: var(--count-fg);
   font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25rem;
+  line-height: 1.375rem;
   text-align: center;
 }
 
@@ -795,9 +852,9 @@ img {
 .streak {
   margin-top: auto;
   padding: 0.875rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--hover);
+  border: 1px solid var(--pane-edge);
+  border-radius: 20px;
+  background: var(--pane);
 }
 
 .streak__head {
@@ -829,7 +886,7 @@ img {
 
 .week--names {
   margin-top: 0.375rem;
-  color: var(--subtle);
+  color: var(--muted);
   font-size: 0.625rem;
   text-align: center;
 }
@@ -844,6 +901,7 @@ img {
   width: var(--menu-narrow);
   padding: 1.125rem 0.5rem;
   gap: 1.375rem;
+  border-radius: 24px;
 }
 
 .shell--narrow .brand {
@@ -859,7 +917,7 @@ img {
   flex-direction: column;
   justify-content: center;
   gap: 0.25rem;
-  width: 4.75rem;
+  width: 4.5rem;
   height: 3.5rem;
   padding: 0 0.25rem;
   font-size: 0.6875rem;
@@ -875,8 +933,6 @@ img {
   height: 1rem;
   margin: 0;
   padding: 0 0.25rem;
-  background: var(--count);
-  color: #ffffff;
   font-size: 0.625rem;
   line-height: 1rem;
 }
@@ -889,14 +945,14 @@ img {
   min-width: 0;
   max-width: 96rem;
   margin-inline: auto;
-  padding: 2rem 2.5rem 3rem;
+  padding: 2.25rem 2rem 3rem 0.75rem;
   outline: none;
 }
 
 .page--task {
   gap: 0.875rem;
   max-width: none;
-  padding: 1.25rem 1.75rem 2rem;
+  padding: 1.5rem var(--frame) 2rem 0;
 }
 
 /* A page that is read, not scanned: one column of comfortable width. */
@@ -1048,20 +1104,22 @@ img {
 /* -- Controls ----------------------------------------------------------------------- */
 
 /* Buttons are pills: a green one for the main action of a page, a glass one for the rest,
-   a quiet one that is only text until hovered. */
+   a quiet one that is only text until hovered. One that stands on the world rather than
+   on a card is a pane of its own (`button--float`). */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 2.25rem;
-  padding: 0 1rem;
+  min-height: 2.5rem;
+  padding: 0 1.125rem;
   border: 1px solid var(--button-border);
   border-radius: 999px;
   background: var(--button);
+  box-shadow: var(--button-shadow);
   color: var(--fg);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
@@ -1073,6 +1131,10 @@ img {
   text-decoration: none;
 }
 
+.button .icon {
+  color: var(--icon);
+}
+
 .button:disabled,
 .button[aria-disabled="true"] {
   opacity: 0.55;
@@ -1080,18 +1142,31 @@ img {
 }
 
 .button--primary {
-  min-height: 2.5rem;
-  padding-inline: 1.25rem;
-  border-color: var(--primary-border);
+  border-color: transparent;
   background: var(--primary);
   box-shadow: var(--primary-glow);
   color: var(--primary-fg);
-  font-weight: 600;
 }
 
 .button--primary:hover {
   background: var(--primary-hover);
   color: var(--primary-fg);
+}
+
+.button--primary .icon {
+  color: inherit;
+}
+
+.button--float {
+  border-color: var(--glass-float-edge);
+  background: var(--glass-float);
+  box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: var(--blur-float);
+  backdrop-filter: var(--blur-float);
+}
+
+.button--float:hover {
+  background: var(--glass-hover);
 }
 
 .button--danger {
@@ -1107,8 +1182,9 @@ img {
 .button--quiet {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .button--quiet:hover {
@@ -1123,9 +1199,15 @@ img {
 }
 
 .button--big {
-  min-height: 2.75rem;
-  padding-inline: 1.375rem;
+  min-height: 3.125rem;
+  gap: 0.625rem;
+  padding-inline: 1.5rem;
   font-size: 0.9375rem;
+}
+
+.button--primary.button--big {
+  padding-inline: 1.625rem;
+  box-shadow: var(--primary-glow-big);
 }
 
 /* The button that sends the code: the keys that do the same stand inside it. */
@@ -1140,8 +1222,8 @@ img {
   height: 1.375rem;
   padding: 0 var(--space-2);
   border-radius: 999px;
-  background: rgb(1 4 9 / 25%);
-  color: rgb(255 255 255 / 85%);
+  background: rgb(0 0 0 / 16%);
+  color: inherit;
   font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1.375rem;
@@ -1344,7 +1426,7 @@ progress::-moz-progress-bar {
   max-width: 100%;
   padding: var(--space-1);
   border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: 999px;
   background: var(--segments);
 }
 
@@ -1386,8 +1468,8 @@ progress::-moz-progress-bar {
 .tabbed__radio--verdicts:checked ~ .segments .segments__item--verdicts,
 .tabbed__radio--history:checked ~ .segments .segments__item--history {
   background: var(--segment);
-  box-shadow: 0 1px 2px rgb(1 4 9 / 12%);
-  color: var(--fg-strong);
+  box-shadow: var(--segment-shadow);
+  color: var(--fg);
 }
 
 .tabbed__radio--statement:focus-visible ~ .segments .segments__item--statement,
@@ -1461,7 +1543,7 @@ progress::-moz-progress-bar {
   height: 14px;
   border-radius: var(--radius-cell);
   background: var(--cell-0);
-  box-shadow: inset 0 0 0 1px var(--cell-edge);
+  box-shadow: var(--cell-pressed);
 }
 
 .cell--small {
@@ -1472,40 +1554,54 @@ progress::-moz-progress-bar {
 .cell--tiny {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: 3px;
 }
 
 .cell--big {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
 }
 
-.cell--l1,
-.cell--s1 {
+.cell--l1 {
   background: var(--cell-1);
 }
 
-.cell--l2,
-.cell--s2 {
+.cell--l2 {
   background: var(--cell-2);
 }
 
 .cell--l3,
-.cell--s3,
 .cell--solved {
   background: var(--cell-3);
 }
 
 .cell--l4,
-.cell--s4,
 .cell--first {
   background: var(--cell-4);
 }
 
-.cell--s5 {
-  background: var(--cell-5);
+.cell--s1 {
+  background: var(--stage-1);
 }
 
+.cell--s2 {
+  background: var(--stage-2);
+}
+
+.cell--s3 {
+  background: var(--stage-3);
+}
+
+.cell--s4 {
+  background: var(--stage-4);
+}
+
+.cell--s5 {
+  background: var(--stage-5);
+}
+
+/* A filled cell stands up a little. */
 .cell--l1,
 .cell--l2,
 .cell--l3,
@@ -1520,12 +1616,14 @@ progress::-moz-progress-bar {
 .cell--ok,
 .cell--bad,
 .cell--neutral {
-  box-shadow: none;
+  box-shadow: var(--cell-raised);
 }
 
+/* Tried and not solved: an amber ring. */
 .cell--attempted,
 .cell--pending {
-  box-shadow: inset 0 0 0 2px var(--warn-fill);
+  background: var(--cell-tried);
+  box-shadow: inset 0 0 0 2px var(--warn-fill), var(--cell-drop);
 }
 
 .cell--ok {
@@ -1546,7 +1644,7 @@ progress::-moz-progress-bar {
 }
 
 a.cell:hover {
-  filter: brightness(1.25);
+  filter: brightness(1.12);
 }
 
 .cells-legend {
@@ -1586,15 +1684,20 @@ a.cell:hover {
   width: auto;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
 .week--big .cell--fluid {
-  border-radius: 6px;
+  border-radius: 10px;
+  box-shadow: var(--cell-pressed-big);
+}
+
+.week--big .cell--fluid:is(.cell--l1, .cell--l2, .cell--l3, .cell--l4) {
+  box-shadow: var(--cell-raised-big);
 }
 
 .cell--today {
-  outline: 1px solid var(--accent);
+  outline: 2px solid var(--icon);
   outline-offset: 2px;
 }
 
@@ -1602,7 +1705,7 @@ a.cell:hover {
 .cell--day {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
 /* -- Badges ------------------------------------------------------------------------- */
@@ -1612,13 +1715,14 @@ a.cell:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.375rem;
-  padding: 0 0.5625rem;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
   border-radius: 999px;
-  background: var(--hover);
+  background: var(--neutral-soft);
   color: var(--muted);
   font-size: 0.75rem;
-  line-height: 1.375rem;
+  font-weight: 500;
+  line-height: 1.5rem;
   white-space: nowrap;
 }
 
@@ -1811,7 +1915,7 @@ a.cell:hover {
 
 .card {
   background: var(--glass);
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-edge);
   border-radius: var(--radius);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -1863,7 +1967,7 @@ a.card-head__note {
   align-items: flex-start;
   gap: var(--space-2);
   padding: 1.375rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-edge);
   border-radius: var(--radius);
   background: var(--glass);
   -webkit-backdrop-filter: var(--blur);
@@ -2184,6 +2288,10 @@ a.card-head__note {
 .course-progress {
   flex: 0 1 23.75rem;
   min-width: 16.25rem;
+  padding: 0.75rem 1rem 0.875rem;
+  border: 1px solid var(--glass-float-edge);
+  border-radius: 20px;
+  background: var(--glass-plain);
 }
 
 .course-progress__line {
@@ -2585,6 +2693,10 @@ a.card-head__note {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.625rem;
+  padding: 0.25rem 0.875rem 0.25rem 0.25rem;
+  border: 1px solid var(--glass-float-edge);
+  border-radius: 999px;
+  background: var(--glass-plain);
 }
 
 .task-nav__cells {
@@ -4131,9 +4243,9 @@ th.num:last-child {
   justify-content: space-between;
   height: 2.75rem;
   padding: 5px 6px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--cell-0);
-  box-shadow: inset 0 0 0 1px var(--cell-edge);
+  box-shadow: var(--cell-pressed-big);
   color: var(--muted);
   line-height: 1;
 }
@@ -4179,11 +4291,11 @@ th.num:last-child {
 .day--l2,
 .day--l3,
 .day--l4 {
-  box-shadow: none;
+  box-shadow: var(--cell-raised-big);
 }
 
 .day--today {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--icon);
   outline-offset: 2px;
 }
 
@@ -5085,9 +5197,15 @@ a.bar-list__name {
 
 /* A narrow window: the menu lies down on top of the page. */
 @media (max-width: 56rem) {
+  :root {
+    --frame: 0.75rem;
+  }
+
   .shell {
     flex-direction: column;
     align-items: stretch;
+    gap: 0;
+    padding: var(--frame) var(--frame) 0;
   }
 
   .sidebar,
@@ -5098,9 +5216,9 @@ a.bar-list__name {
     gap: var(--space-3);
     width: auto;
     height: auto;
-    padding: var(--space-2) var(--space-4);
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: 22px;
     overflow: visible;
   }
 
@@ -5150,7 +5268,7 @@ a.bar-list__name {
   .page,
   .page--task {
     width: 100%;
-    padding: 1.25rem var(--space-4) 2rem;
+    padding: 1.25rem var(--space-1) 2rem;
   }
 }
 
