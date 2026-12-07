@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     local zone."""
     learner_name: str = Field(default="", max_length=60)
     """How the interface addresses the learner (`Привет, Алекс`). Empty: by no name."""
+    picture: Path | None = None
+    """A picture of one's own (PNG, JPEG or WebP) for the first page and the profile, in
+    place of the drawn one; a relative path counts from the working directory. Unset or
+    empty: the drawn one. See `clern.web.ui.picture`."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
@@ -99,6 +103,14 @@ class Settings(BaseSettings):
     @classmethod
     def _trimmed_name(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("picture", mode="before")
+    @classmethod
+    def _picture_path(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+            return Path(value).expanduser() if value else None
+        return value
 
     @field_validator("timezone", mode="before")
     @classmethod

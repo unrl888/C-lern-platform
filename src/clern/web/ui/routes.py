@@ -16,7 +16,7 @@ from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +51,7 @@ from clern.services import (
     leitner,
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
-from clern.web.ui import charts, outline, wording
+from clern.web.ui import charts, outline, picture, wording
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.present import size
 from clern.web.ui.render import render
@@ -568,6 +568,20 @@ async def stats_page(
         "learner": settings.learner_name,
     }
     return await page(request, session, "stats.html", context)
+
+
+@router.get(picture.URL)
+async def picture_file(settings: SettingsDep) -> Response:
+    """The learner's picture (`CLERN_PICTURE`). Pages ask for it under an address with
+    its version, so it is cached for good; without a picture, 404."""
+    found = picture.find_picture(settings.picture)
+    if found is None:
+        raise StarletteHTTPException(404)
+    return FileResponse(
+        found.path,
+        media_type=found.media_type,
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
 
 
 # --------------------------------------------------------------------------------------

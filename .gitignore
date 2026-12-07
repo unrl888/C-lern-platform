@@ -22,6 +22,9 @@ node_modules/
 # Course content is private and never committed here (see CLAUDE.md)
 /content/
 
+# Files of one's own, such as the picture named by CLERN_PICTURE: never published
+/local/
+
 # Editors and OS
 .DS_Store
 .idea/

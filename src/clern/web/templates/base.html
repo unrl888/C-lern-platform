@@ -21,6 +21,7 @@
 {% set path = request.url.path %}
 {% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
 {% set due = review_due if review_due is defined else 0 %}
+{% block backdrop %}<div class="backdrop" aria-hidden="true"><img src="{{ picture() }}" alt="" draggable="false"></div>{% endblock %}
 <a class="skip-link" href="#main">Перейти к содержимому</a>
 <div class="shell{% block shell_class %}{% endblock %}">
   <aside class="sidebar" aria-label="Главное меню">

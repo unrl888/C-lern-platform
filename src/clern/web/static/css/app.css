@@ -114,6 +114,7 @@
   --glow-1: radial-gradient(1000px 560px at 22% -12%, rgb(143 184 174 / 34%), transparent 62%);
   --glow-2: radial-gradient(760px 460px at 105% 105%, rgb(214 146 78 / 10%), transparent 60%);
   --dots: radial-gradient(rgb(31 35 40 / 7%) 1px, transparent 1.4px);
+  --backdrop-opacity: 0.22;
 
   --radius: 16px;
   --radius-field: 10px;
@@ -229,6 +230,7 @@
     --glow-1: radial-gradient(1000px 560px at 22% -12%, rgb(39 82 75 / 48%), transparent 62%);
     --glow-2: radial-gradient(760px 460px at 105% 105%, rgb(214 146 78 / 9%), transparent 60%);
     --dots: radial-gradient(rgb(240 246 252 / 5%) 1px, transparent 1.4px);
+    --backdrop-opacity: 0.15;
 
     --shadow: inset 0 1px 0 rgb(240 246 252 / 5%), 0 16px 40px rgb(1 4 9 / 32%);
   }
@@ -268,6 +270,28 @@ body::before {
   background-image: var(--glow-1), var(--glow-2);
   background-repeat: no-repeat;
   pointer-events: none;
+}
+
+/* The picture, blurred and faint, behind the page: the field around the cards is a
+   landscape in fog rather than an empty one. It fades out downwards, into the dots. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+  opacity: var(--backdrop-opacity);
+  filter: blur(14px) saturate(1.15);
+  transform: scale(1.08);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 85%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 85%);
 }
 
 ::selection {
@@ -1784,7 +1808,7 @@ a.card-head__note {
 .hero__picture {
   flex: 1 1 25rem;
   position: relative;
-  min-height: 18.75rem;
+  min-height: max(18.75rem, 30vh);
   margin: 0.625rem;
   border-radius: 12px;
   background: #0b1220;
@@ -1797,6 +1821,7 @@ a.card-head__note {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 20%;
 }
 
 .today {
@@ -4466,7 +4491,31 @@ table.stats-table tbody th a {
   flex: 1 1 15.625rem;
   min-width: 0;
   max-width: 24rem;
-  padding: 1.5rem 1.375rem;
+  padding: 0 1.375rem 1.5rem;
+  overflow: hidden;
+}
+
+/* The picture across the top of the card, the avatar standing on its lower edge. */
+.profile__cover {
+  position: relative;
+  height: 8.5rem;
+  margin: 0 -1.375rem;
+  background: var(--surface-2);
+}
+
+.profile__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+
+.profile__me .avatar {
+  position: relative;
+  margin-top: -3.25rem;
+  background: var(--surface);
+  box-shadow: 0 0 0 4px var(--surface);
 }
 
 .profile__main {
@@ -4701,10 +4750,17 @@ a.bar-list__name {
   .lesson-panel,
   .review-hero,
   .stats-card,
-  .profile__me,
   .answer-card,
   .task__side > .tabbed__panel {
     padding: var(--space-4);
+  }
+
+  .profile__me {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .profile__cover {
+    margin-inline: calc(-1 * var(--space-4));
   }
 
   .task-nav__position,

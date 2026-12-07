@@ -2,7 +2,8 @@
 
 Templates get the wording and formatting helpers as globals, `markdown`/`code` filters
 from `clern.web.ui.markup` (the only sources of unescaped markup), `static(path)` for
-cache-busted URLs of static files and `style_nonce()` for pages that mount the editor.
+cache-busted URLs of static files, `picture()` for the address of the learner's picture
+(`clern.web.ui.picture`) and `style_nonce()` for pages that mount the editor.
 """
 
 import hashlib
@@ -16,7 +17,7 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from clern.web.headers import style_nonce
-from clern.web.ui import markup, present, results, wording
+from clern.web.ui import markup, picture, present, results, wording
 
 WEB_DIR: Final = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR: Final = WEB_DIR / "templates"
@@ -54,6 +55,14 @@ def static_url(path: str) -> str:
     if not file.resolve().is_relative_to(STATIC_DIR) or not file.is_file():
         raise FileNotFoundError(f"no static file {path!r}")
     return f"/static/{path}?v={_digest(path, file.stat().st_mtime)}"
+
+
+def picture_url(request: Request) -> str:
+    """The address of the learner's picture (`CLERN_PICTURE`), or of the drawn one when
+    there is none."""
+    settings = getattr(request.app.state, "settings", None)
+    found = picture.find_picture(settings.picture if settings is not None else None)
+    return found.url if found is not None else static_url(picture.FALLBACK)
 
 
 def letter(index: int) -> str:
@@ -94,7 +103,10 @@ ENV: Final = _environment()
 
 def render_text(request: Request, template: str, context: Mapping[str, Any]) -> str:
     return ENV.get_template(template).render(
-        request=request, style_nonce=lambda: style_nonce(request), **context
+        request=request,
+        style_nonce=lambda: style_nonce(request),
+        picture=lambda: picture_url(request),
+        **context,
     )
 
 

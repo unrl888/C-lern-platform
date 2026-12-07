@@ -32,6 +32,7 @@ def test_defaults_are_safe_for_local_development() -> None:
     assert settings.log_json is False
     assert settings.content_dir == Path("content")
     assert settings.learner_name == ""
+    assert settings.picture is None
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -73,6 +74,24 @@ def test_log_json_defaults_to_env_and_can_be_overridden(
         monkeypatch.setenv("CLERN_LOG_JSON", log_json)
 
     assert Settings().log_json is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("local/picture.jpg", Path("local/picture.jpg")),
+        (" /srv/me.png ", Path("/srv/me.png")),
+        ("~/Pictures/me.webp", Path.home() / "Pictures/me.webp"),
+        ("", None),
+        ("   ", None),
+    ],
+)
+def test_reads_the_picture_path(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: Path | None
+) -> None:
+    monkeypatch.setenv("CLERN_PICTURE", value)
+
+    assert Settings().picture == expected
 
 
 def test_reads_dotenv_and_environment_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

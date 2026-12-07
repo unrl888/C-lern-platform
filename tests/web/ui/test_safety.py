@@ -242,12 +242,14 @@ async def test_pages_do_not_tell_which_option_is_correct(
 
 
 def assert_inert(found: Page, html: str) -> None:
-    """No markup came in from the data: only the page's own scripts, no images, no
-    handlers."""
+    """No markup came in from the data: only the page's own scripts and its own picture
+    (`clern.web.ui.picture`), no handlers."""
     scripts = [element for element in found.elements if element.tag == "script"]
     assert all(element.attrs.get("src", "").startswith("/static/") for element in scripts)
     assert found.inline_scripts == []
-    assert not found.find("img")
+    for image in found.find("img"):
+        assert set(image.attrs) <= {"src", "alt", "width", "height", "draggable"}, image
+        assert image.attrs["src"].startswith(("/static/img/dusk.svg?v=", "/picture?v=")), image
     assert found.event_handlers() == []
     assert "<script>alert" not in html
     assert "<img src=x" not in html

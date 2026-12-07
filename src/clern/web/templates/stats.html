@@ -36,6 +36,7 @@
 <div class="profile">
   {# -- The learner ------------------------------------------------------------------- #}
   <section class="card profile__me" aria-labelledby="profile-name">
+    <div class="profile__cover" aria-hidden="true"><img src="{{ picture() }}" alt="" draggable="false"></div>
     {{ m.avatar() }}
     <h2 id="profile-name" class="profile__name">{{ learner or 'Ученик' }}</h2>
     <p class="profile__about">Курс «{{ course.title }}»</p>
