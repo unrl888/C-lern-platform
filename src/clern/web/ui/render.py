@@ -75,12 +75,11 @@ class VersionedStaticFiles(StaticFiles):
         return response
 
 
-def picture_url(request: Request) -> str:
-    """The address of the learner's picture (`CLERN_PICTURE`), or of the drawn one when
-    there is none."""
+def picture_url(request: Request) -> str | None:
+    """The address of the learner's picture (`CLERN_PICTURE`), if there is one."""
     settings = getattr(request.app.state, "settings", None)
     found = picture.find_picture(settings.picture if settings is not None else None)
-    return found.url if found is not None else static_url(picture.FALLBACK)
+    return found.url if found is not None else None
 
 
 def is_htmx(request: Request) -> bool:

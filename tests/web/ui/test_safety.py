@@ -249,7 +249,7 @@ def assert_inert(found: Page, html: str) -> None:
     assert found.inline_scripts == []
     for image in found.find("img"):
         assert set(image.attrs) <= {"src", "alt", "width", "height", "draggable"}, image
-        assert image.attrs["src"].startswith(("/static/img/dusk.svg?v=", "/picture?v=")), image
+        assert image.attrs["src"].startswith("/picture?v="), image
     assert found.event_handlers() == []
     assert "<script>alert" not in html
     assert "<img src=x" not in html

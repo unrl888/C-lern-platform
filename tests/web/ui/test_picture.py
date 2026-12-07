@@ -1,5 +1,5 @@
 """The learner's picture: which files count as one, the address that serves it, and the
-pages that show it instead of the drawn one."""
+profile's cover, which shows it, or the valley without it."""
 
 from pathlib import Path
 
@@ -80,9 +80,10 @@ async def test_the_pages_show_a_picture_of_ones_own(
         profile = await page(client, "/stats")
         task = await page(client, f"/tasks/{seeded[FORMAT]}")
         response = await client.get(found.url)
-    # On the learner's card; the day's plan is written over the valley.
+    # On the cover of the learner's card, and nowhere else: behind the pages is the valley.
     (image,) = profile.find("img")
     assert image.attrs == {"src": found.url, "alt": "", "draggable": "false"}
+    assert not profile.find(class_="profile__cover--world")
     assert not today.find("img")
     assert not task.find("img")
     assert response.status_code == 200
@@ -93,14 +94,13 @@ async def test_the_pages_show_a_picture_of_ones_own(
 
 @pytest.mark.db
 @pytest.mark.asyncio(loop_scope="session")
-async def test_without_a_picture_of_ones_own_the_drawn_one(
+async def test_without_a_picture_of_ones_own_the_valley(
     start: Start, seeded: Seeded, tmp_path: Path
 ) -> None:
     for setting in (None, tmp_path / "missing.jpg"):
         async with start(picture=setting) as client:
             profile = await page(client, "/stats")
             response = await client.get("/picture")
-        sources = [image.attrs["src"] for image in profile.find("img")]
-        assert len(sources) == 1
-        assert all(source.startswith("/static/img/dusk.svg?v=") for source in sources)
+        assert not profile.find("img")
+        assert profile.find("div", class_="profile__cover--world")
         assert response.status_code == 404

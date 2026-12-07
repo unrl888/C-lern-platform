@@ -4821,6 +4821,17 @@ table.stats-table tbody th a {
   object-position: 50% 20%;
 }
 
+/* Without a picture of one's own: the arch of the valley behind the pages. */
+.profile__cover--world {
+  background: url("../img/world/day.webp") 70% 42% / 320% auto no-repeat;
+}
+
+@media (prefers-color-scheme: dark) {
+  .profile__cover--world {
+    background-image: url("../img/world/dusk.webp");
+  }
+}
+
 .profile__me .avatar {
   position: relative;
   margin-top: -3.25rem;

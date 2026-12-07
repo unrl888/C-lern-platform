@@ -1,5 +1,5 @@
-"""The learner's own picture, shown on the first page and in the profile instead of the
-drawn one (`static/img/dusk.svg`).
+"""The learner's own picture, on the cover of the profile; without one the cover shows
+the valley behind the pages.
 
 The file is named by `CLERN_PICTURE` and stays where it lies: it is served from there,
 never copied into the repository, so a photo whose rights belong to someone else is not
@@ -14,8 +14,6 @@ from typing import Final
 
 MAX_BYTES: Final = 16 * 1024 * 1024
 URL: Final = "/picture"
-FALLBACK: Final = "img/dusk.svg"
-"""The static file shown when there is no picture of one's own."""
 
 
 @dataclass(frozen=True)

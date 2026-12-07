@@ -36,7 +36,8 @@
 <div class="profile">
   {# -- The learner ------------------------------------------------------------------- #}
   <section class="card profile__me" aria-labelledby="profile-name">
-    <div class="profile__cover" aria-hidden="true"><img src="{{ picture() }}" alt="" draggable="false"></div>
+    {% set own = picture() %}
+    <div class="profile__cover{% if not own %} profile__cover--world{% endif %}" aria-hidden="true">{% if own %}<img src="{{ own }}" alt="" draggable="false">{% endif %}</div>
     {{ m.avatar() }}
     <h2 id="profile-name" class="profile__name">{{ learner or 'Ученик' }}</h2>
     <p class="profile__about">Курс «{{ course.title }}»</p>

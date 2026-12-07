@@ -56,9 +56,9 @@ class Settings(BaseSettings):
     learner_name: str = Field(default="", max_length=60)
     """How the interface addresses the learner (`Привет, Алекс`). Empty: by no name."""
     picture: Path | None = None
-    """A picture of one's own (PNG, JPEG or WebP) for the first page and the profile, in
-    place of the drawn one; a relative path counts from the working directory. Unset or
-    empty: the drawn one. See `clern.web.ui.picture`."""
+    """A picture of one's own (PNG, JPEG or WebP) for the cover of the profile; a relative
+    path counts from the working directory. Unset or empty: the cover shows the valley
+    behind the pages. See `clern.web.ui.picture`."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
