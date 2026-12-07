@@ -15,6 +15,8 @@
 - `src/clern/services/` — действия пользователя и то, что ему показывается; расписание повторений (`leitner.py` — правила, `review.py` — база) и статистика (`stats.py`). Представления задач и результатов собираются по белому списку: эталоны, скрытые тесты и верные ответы наружу не выходят.
 - `src/clern/runner/` — воркер очереди посылок; единственный процесс, который запускает песочницу.
 - `src/clern/web/`, `src/clern/db/` — FastAPI (JSON API под `/api`) и база.
+- `src/clern/desktop/` — серверная часть приложения для Mac: `python -m clern.desktop run` поднимает свой PostgreSQL, сервер, воркер и виртуальную машину песочницы (Colima) и следит за ними. `state.py` — формат статуса для окна, его повторяет `macos/`.
+- `macos/` — окно приложения на Swift (WKWebView) и его сборка (`make app`).
 - `src/clern/web/ui/`, `templates/`, `static/` — страницы (Jinja2 + HTMX + CodeMirror). Политика CSP запрещает встроенные скрипты и стили и любые чужие хосты: всё лежит в `static/`. Разметку из текста делает только `ui/markup.py`.
 - `tools/editor-bundle/` — сборка файлов в `static/vendor/` (нужна только при обновлении htmx или CodeMirror; приложению Node не нужен).
 - `sandbox-image/` — образ песочницы и supervisor (Python только со стандартной библиотекой).
@@ -26,6 +28,8 @@
 ## Команды
 
 Всё запускается через `uv run`. Проверки: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. Тесты с меткой `docker` требуют запущенного Docker и образа `clern-sandbox:dev` (`docker build -t clern-sandbox:dev sandbox-image`); тесты с меткой `db` — PostgreSQL из `compose.yaml`.
+
+Если установлено приложение для Mac (есть `~/Library/Application Support/C-lern`), настоящие данные ученика лежат в его базе. Команды, которым нужны эта база или песочница (импорт курса, отзывы, тесты), запускаются через `uv run python -m clern.desktop exec --sandbox -- <команда>`: он сам поднимает и гасит базу и песочницу.
 
 ## Стек
 
