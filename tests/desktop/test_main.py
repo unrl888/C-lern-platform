@@ -65,13 +65,18 @@ def test_each_status_goes_to_the_window_and_to_the_state_file(tmp_path: Path) ->
 
 
 def test_a_window_that_went_away_stops_the_supervisor(tmp_path: Path) -> None:
-    class Closed(io.StringIO):
-        def write(self, text: str) -> int:
-            raise BrokenPipeError
-
+    read_end, write_end = os.pipe()
+    os.close(read_end)  # the window has quit
+    out = os.fdopen(write_end, "w", encoding="utf-8")
+    paths = paths_in(tmp_path)
     stop = asyncio.Event()
-    Reporter(paths_in(tmp_path), Closed(), stop)(State(phase="starting"))
+    report = Reporter(paths, out, stop)
+    report(State(phase="starting"))
     assert stop.is_set()
+    # The stream is given up, so nothing is written to it again, here or on exit.
+    assert out.closed
+    report(State(phase="stopped"))
+    assert State.model_validate_json(paths.state.read_text(encoding="utf-8")).phase == "stopped"
 
 
 def test_everything_after_the_dashes_is_the_command() -> None:

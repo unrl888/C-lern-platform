@@ -148,12 +148,18 @@ class Reporter:
         scratch = self._paths.state.with_suffix(".tmp")
         scratch.write_text(line + "\n", encoding="utf-8")
         os.replace(scratch, self._paths.state)
+        if self._out.closed:
+            return
         try:
             self._out.write(line + "\n")
             self._out.flush()
         except OSError:
             # The window is gone: nobody is reading, so there is nobody to run for.
             self._stop.set()
+            # Closing drops what could not be written; left open, the interpreter would
+            # try once more on exit and complain.
+            with contextlib.suppress(OSError):
+                self._out.close()
 
 
 def watch_stdin(stop: asyncio.Event) -> None:
