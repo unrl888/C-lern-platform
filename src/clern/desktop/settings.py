@@ -49,7 +49,7 @@ class DesktopSettings(BaseSettings):
     """The application's own Colima machine; other profiles are never touched."""
     colima_cpus: int = Field(default=2, ge=1)
     colima_memory_gb: int = Field(default=2, ge=1)
-    colima_disk_gb: int = Field(default=20, ge=5)
+    colima_disk_gb: int = Field(default=10, ge=5)
 
     backup_interval_h: float = Field(default=24.0, gt=0)
     """A database dump is made when the newest one is older than this."""
