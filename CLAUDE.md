@@ -17,7 +17,7 @@
 - `src/clern/web/`, `src/clern/db/` — FastAPI (JSON API под `/api`) и база.
 - `src/clern/desktop/` — серверная часть приложения для Mac: `python -m clern.desktop run` поднимает свой PostgreSQL, сервер, воркер и виртуальную машину песочницы (Colima) и следит за ними. `state.py` — формат статуса для окна, его повторяет `macos/`.
 - `macos/` — окно приложения на Swift (WKWebView) и его сборка (`make app`).
-- `src/clern/web/ui/`, `templates/`, `static/` — страницы (Jinja2 + HTMX + CodeMirror). Политика CSP запрещает встроенные скрипты и стили и любые чужие хосты: всё лежит в `static/`. Разметку из текста делает только `ui/markup.py`.
+- `src/clern/web/ui/`, `templates/`, `static/` — страницы (Jinja2 + HTMX + CodeMirror). Политика CSP запрещает встроенные скрипты и стили и любые чужие хосты: всё лежит в `static/`. Разметку из текста делает только `ui/markup.py`. Вкладки на страницах — радиокнопки с подписями и CSS: работают без JavaScript.
 - `tools/editor-bundle/` — сборка файлов в `static/vendor/` (нужна только при обновлении htmx или CodeMirror; приложению Node не нужен).
 - `sandbox-image/` — образ песочницы и supervisor (Python только со стандартной библиотекой).
 - `examples/` — демонстрационный курс, он же образец формата задач.
