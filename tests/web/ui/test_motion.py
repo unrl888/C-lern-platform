@@ -1,6 +1,6 @@
-"""Motion: who prefers less motion gets none, glass never moves (only what is inside
-it), and what htmx brings in again does not replay a page's opening. The rules are in
-the Motion section of `app.css`."""
+"""Motion: nothing blurs live, who prefers less motion gets none, glass never moves (only
+what is inside it), and what htmx brings in again does not replay a page's opening. The
+rules are in the Motion section of `app.css`."""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ from .support import HTMX, post_form, submission_id
 
 CSS = (STATIC_DIR / "css" / "app.css").read_text()
 NO_PREFERENCE = "prefers-reduced-motion: no-preference"
-# What blurs the world behind it (`backdrop-filter`).
+# The panes of tinted glass over the world.
 GLASS = frozenset({"card", "tile", "empty-state", "sidebar", "float-chip", "button--float"})
-# Blocks that come up as the page opens or as they arrive; glass inside one would lose
-# its blur while it moves.
+# Blocks that come up as the page opens or as they arrive; glass stays still, so it is
+# never inside one.
 MOVING = frozenset(
     {
         "page-head",
@@ -155,31 +155,42 @@ def test_the_selector_helpers() -> None:
     assert {"float-chip", "button--float"} <= glass_classes()
 
 
-def test_every_pane_of_glass_is_known() -> None:
-    blurring = [
-        rule for rule in rules(CSS) if re.search(r"(?:^|;)\s*backdrop-filter\s*:", rule.body)
-    ]
-    assert blurring
-    for rule in blurring:
-        for subject in subjects(rule.selector):
-            assert own_classes(subject) & GLASS, (rule.selector, subject)
+def test_nothing_blurs_live() -> None:
+    """WebKit redraws a live blur of what is behind a pane (`backdrop-filter`) in strips
+    that flicker; screenshots and Chrome do not show them. Glass is a tint, and the menu
+    over the valley lays a picture of it blurred beforehand."""
+    blur = re.compile(r"backdrop-?filter", re.IGNORECASE)  # backdropFilter in a script
+    sheets = sorted((STATIC_DIR / "css").rglob("*.css"))
+    assert sheets
+    for sheet in sheets:
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text(), flags=re.DOTALL)
+        assert not blur.search(text), sheet.name
+    for page in [*TEMPLATES_DIR.rglob("*.html"), *(STATIC_DIR / "js").glob("*.js")]:
+        assert not blur.search(page.read_text()), page.name
 
 
 def test_the_menu_beside_the_page_is_frosted_once() -> None:
-    """A live blur as tall as the window over the valley's twinkling fireflies WebKit
-    redraws in strips that flicker. Beside the page the menu blurs nothing: it lays the
-    valley blurred by tools/world where the valley is, by the stage's own numbers. Only
-    the bar over the page of a narrow window, which goes up with the page, blurs live,
-    and the menu over a photo of one's own (`world--photo`), behind which nothing moves."""
-    beside = [
+    """Beside the page the menu lays the valley blurred by tools/world under its tint,
+    where the valley is, by the stage's own numbers. Where that picture would not match
+    what is behind the menu (the bar over the page of a narrow window, which goes up with
+    the page, and the menu over a photo of one's own, `world--photo`), the menu is a tint
+    alone, like a card."""
+    menu = [
         rule
         for rule in rules(CSS)
         if any("sidebar" in own_classes(subject) for subject in subjects(rule.selector))
-        and not any("max-width" in at for at in rule.at_rules)
+    ]
+    beside = [
+        rule
+        for rule in menu
+        if not any("max-width" in at for at in rule.at_rules)
         and "world--photo" not in rule.selector
     ]
-    for rule in beside:
-        assert not re.search(r"(?:^|;)\s*backdrop-filter\s*:", rule.body), rule.selector
+    # The shorthand, which also takes the picture away.
+    tinted = [rule for rule in menu if rule not in beside and "background" in rule.body]
+    assert len(tinted) == 2
+    for rule in tinted:
+        assert re.search(r"(?:^|;)\s*background\s*:\s*var\(--glass\)\s*(?:;|$)", rule.body)
     glass = " ".join(rule.body for rule in beside)
     assert "day-glass.webp" in glass
     assert "dusk-glass.webp" in glass
@@ -192,8 +203,8 @@ def test_the_menu_beside_the_page_is_frosted_once() -> None:
 
 
 def test_nothing_moves_behind_a_photo_of_ones_own() -> None:
-    """Over a photo the menu blurs live again: that holds while nothing on the photo
-    moves, for the valley's moving layers are not drawn over it (base.html)."""
+    """A photo of one's own stands still: nothing animates it, and the valley's moving
+    layers are not drawn over it (base.html)."""
     for rule in rules(CSS):
         if not animation(rule):
             continue

@@ -24,17 +24,21 @@
   --surface: #f3f8f1;
   --surface-2: #e9f1e7;
   --surface-3: #dce8da;
-  /* Glass: a card, the menu, a chip or a button that floats over the world. */
-  --glass: rgb(250 253 248 / 72%);
-  --glass-hover: rgb(255 255 255 / 84%);
-  --glass-edge: rgb(255 255 255 / 80%);
+  /* Glass: a card, the menu, a chip or a button that floats over the world. Nothing
+     blurs the world behind it as it is drawn: WebKit redraws a live backdrop blur in
+     strips, and they flicker. A pane is a tint dense enough to read on over any picture,
+     with a light edge, a highlight along its top and a soft shadow; the menu over the
+     valley lays the valley blurred beforehand under its tint (Layout). */
+  --glass: rgb(250 253 248 / 84%);
+  --glass-hover: rgb(255 255 255 / 92%);
+  --glass-edge: rgb(255 255 255 / 85%);
   --glass-menu: rgb(248 252 246 / 62%);
   --glass-menu-edge: rgb(255 255 255 / 70%);
-  --glass-float: rgb(255 255 255 / 58%);
-  --glass-float-edge: rgb(255 255 255 / 80%);
-  /* Without blur, for what stands over the world inside a block that comes up as the
-     page opens (Motion): it is not glass, and the blur would be lost while it moves. */
-  --glass-plain: rgb(255 255 255 / 68%);
+  --glass-float: rgb(255 255 255 / 78%);
+  --glass-float-edge: rgb(255 255 255 / 85%);
+  /* For a pane over the world inside a block that comes up as the page opens (Motion):
+     it moves, so it is not counted as glass, but it looks like it. */
+  --glass-plain: rgb(255 255 255 / 78%);
   --well: rgb(255 255 255 / 70%);
   --well-edge: rgb(255 255 255 / 90%);
   --pane: rgb(255 255 255 / 50%);
@@ -147,9 +151,6 @@
   --shadow: inset 0 1px 0 #ffffff, 0 24px 60px rgb(24 58 38 / 20%);
   --shadow-menu: inset 0 1px 0 rgb(255 255 255 / 85%), 0 24px 60px rgb(28 64 44 / 18%);
   --shadow-float: 0 10px 28px rgb(28 64 44 / 12%);
-  --blur: blur(22px) saturate(140%);
-  --blur-menu: blur(24px) saturate(140%);
-  --blur-float: blur(16px);
   --text-glow: none;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -171,14 +172,14 @@
     --surface: #15342a;
     --surface-2: #1a3d31;
     --surface-3: #224a3c;
-    --glass: rgb(10 30 21 / 56%);
-    --glass-hover: rgb(16 42 30 / 66%);
-    --glass-edge: rgb(214 240 200 / 14%);
+    --glass: rgb(10 30 21 / 78%);
+    --glass-hover: rgb(16 42 30 / 86%);
+    --glass-edge: rgb(214 240 200 / 16%);
     --glass-menu: rgb(10 30 21 / 48%);
     --glass-menu-edge: rgb(214 240 200 / 16%);
-    --glass-float: rgb(10 30 21 / 44%);
-    --glass-float-edge: rgb(214 240 200 / 18%);
-    --glass-plain: rgb(10 30 21 / 60%);
+    --glass-float: rgb(10 30 21 / 70%);
+    --glass-float-edge: rgb(214 240 200 / 20%);
+    --glass-plain: rgb(10 30 21 / 70%);
     --well: rgb(214 240 200 / 7%);
     --well-edge: rgb(214 240 200 / 12%);
     --pane: rgb(214 240 200 / 6%);
@@ -766,10 +767,9 @@ img {
   overflow-y: auto;
   border: 1px solid var(--glass-menu-edge);
   border-radius: 28px;
-  /* Frosted once, not live: under the tint lies the valley as the blur would make it,
+  /* Frosted once, not live: under the tint lies the valley as a blur would make it,
      baked by tools/world and laid where the valley is (the menu stands in the window's
-     corner, a frame away from each edge). A live blur as tall as the window over the
-     valley's fireflies WebKit redraws in strips, and they flicker. */
+     corner, a frame away from each edge). */
   background:
     linear-gradient(var(--glass-menu), var(--glass-menu)),
     url("../img/world/day-glass.webp") calc(var(--world-left) - var(--frame))
@@ -786,11 +786,10 @@ img {
   }
 }
 
-/* Over a photo of one's own nothing moves behind the menu: it blurs live. */
+/* Over a photo of one's own there is no blurred valley to lay: the menu is a tint, like
+   a card. */
 .world--photo ~ .shell .sidebar {
-  background: var(--glass-menu);
-  -webkit-backdrop-filter: var(--blur-menu);
-  backdrop-filter: var(--blur-menu);
+  background: var(--glass);
 }
 
 .brand {
@@ -1202,8 +1201,6 @@ img {
   border-color: var(--glass-float-edge);
   background: var(--glass-float);
   box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: var(--blur-float);
-  backdrop-filter: var(--blur-float);
 }
 
 .button--float:hover {
@@ -1958,8 +1955,6 @@ a.cell:hover {
   background: var(--glass);
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
   box-shadow: var(--shadow);
 }
 
@@ -2011,8 +2006,6 @@ a.card-head__note {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius);
   background: var(--glass);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
   box-shadow: var(--shadow);
 }
 
@@ -2087,8 +2080,6 @@ a.card-head__note {
   border: 1px solid var(--glass-float-edge);
   border-radius: 999px;
   background: var(--glass-float);
-  -webkit-backdrop-filter: var(--blur-float);
-  backdrop-filter: var(--blur-float);
   color: var(--fg);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -2475,8 +2466,6 @@ a.card-head__note {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--glass);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   color: var(--fg);
   transition: border-color 0.12s, background-color 0.12s;
 }
@@ -5046,8 +5035,8 @@ a.bar-list__name {
    later (a result, a hint, the solution, another lesson, the rating) comes up as it
    arrives; a tab's panel fades in. What keeps it from glitching:
    - Glass (a card, a tile, an empty state) neither fades nor moves, and neither does a
-     box around it: below opacity 1 the blur behind the glass is lost or changes until
-     the animation ends, and then snaps back. What is inside the glass moves.
+     box around it: the panes stand over the world as they were drawn, and nothing as
+     big as a pane is drawn again while a page opens. What is inside the glass moves.
    - What moves with the page is there from the start. The code editor, which a script
      puts in a moment later, sits in a box that is (`editor-card__code`).
    - No animation depends on a class of an element that htmx swaps by its id: htmx gives
@@ -5349,10 +5338,9 @@ a.bar-list__name {
     padding: var(--space-2) var(--space-3);
     border-radius: 22px;
     overflow: visible;
-    /* The bar goes up with the page and the valley stays: here the glass blurs live. */
-    background: var(--glass-menu);
-    -webkit-backdrop-filter: var(--blur-menu);
-    backdrop-filter: var(--blur-menu);
+    /* The bar goes up with the page and the valley stays: no blurred valley would stay
+       under it, so it is a tint, like a card. */
+    background: var(--glass);
   }
 
   .brand,
