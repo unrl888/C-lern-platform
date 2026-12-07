@@ -54,7 +54,7 @@ from clern.services import (
 )
 from clern.services.errors import Conflict, InputTooLarge, QueueFull
 from clern.web.ui import backdrops, charts, outline, picture, wording
-from clern.web.ui.forms import Form, FormError, read_form
+from clern.web.ui.forms import Form, FormError, read_form, read_upload
 from clern.web.ui.present import size
 from clern.web.ui.render import is_htmx, render
 
@@ -618,6 +618,123 @@ async def backdrop_thumbnail(request: Request, settings: SettingsDep, name: str)
         raise StarletteHTTPException(404)
     path, kind = await run_in_threadpool(backdrops.thumbnail, settings.backdrops_dir, found)
     return _image(path, kind, settled=request.query_params.get("v") == found.picture.version)
+
+
+# --------------------------------------------------------------------------------------
+# Settings
+# --------------------------------------------------------------------------------------
+
+
+SETTINGS_URL: Final = "/settings"
+PHOTO_FIELD: Final = "photo"
+
+
+async def settings_response(
+    request: Request,
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    folder = settings.backdrops_dir
+    context = {
+        "photos": backdrops.list_photos(folder),
+        "behind": backdrops.current(folder),
+        "folder": folder,
+        "max_level": backdrops.MAX_LEVEL,
+        "max_bytes": picture.MAX_BYTES,
+        "error": error,
+    }
+    response = await page(request, session, "settings.html", context)
+    response.status_code = status_code
+    return response
+
+
+@router.get(SETTINGS_URL)
+async def settings_page(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """Settings: what stands behind the pages, the valley or a photo of one's own, and
+    how blurred the photo is."""
+    return await settings_response(request, session, settings)
+
+
+async def _backdrop_refusal(
+    request: Request, session: AsyncSession, settings: Settings, code: str, status: int
+) -> Response:
+    """The settings page again, saying why the change was not made."""
+    text = wording.BACKDROP_ERRORS.get(code, wording.BACKDROP_ERRORS["malformed"])
+    text = text.format(limit=size(picture.MAX_BYTES), max_level=backdrops.MAX_LEVEL)
+    return await settings_response(request, session, settings, error=text, status_code=status)
+
+
+async def _change_backdrop(
+    request: Request,
+    session: AsyncSession,
+    settings: Settings,
+    change: Callable[[], backdrops.Change | None],
+) -> Response:
+    """Make a change of the backdrop (in a worker thread: it touches the disk, Pillow
+    makes the new copy) and record it; then back to the settings page, behind which the
+    new backdrop stands at once. A change that changes nothing is not recorded."""
+    try:
+        done = await run_in_threadpool(change)
+    except backdrops.Refusal as refusal:
+        return await _backdrop_refusal(request, session, settings, refusal.code, refusal.status)
+    if done is not None:
+        await services.backdrop_changed(session, done.action, done.photo, done.blur)
+    return RedirectResponse(SETTINGS_URL, status_code=303)
+
+
+@router.post("/settings/backdrop/choose")
+async def choose_backdrop(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """Put a photo of the folder behind the pages (`photo`: its name), or the valley
+    (`photo` empty)."""
+    name = (await read_form(request)).get(PHOTO_FIELD)
+    if name is None:
+        raise FormError("malformed", 400)
+    folder = settings.backdrops_dir
+    return await _change_backdrop(
+        request, session, settings, lambda: backdrops.choose(folder, name or None)
+    )
+
+
+@router.post("/settings/backdrop/blur")
+async def blur_backdrop(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """Blur the photo behind the pages (`blur`: a level from 0 to `backdrops.MAX_LEVEL`)."""
+    value = (await read_form(request)).get("blur") or ""
+    if not (value.isascii() and value.isdigit() and len(value) <= 3):
+        raise FormError("malformed", 400)
+    level = int(value)
+    folder = settings.backdrops_dir
+    return await _change_backdrop(request, session, settings, lambda: backdrops.blur(folder, level))
+
+
+@router.post("/settings/backdrop/delete")
+async def delete_backdrop(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """Move a photo of the folder into its `.deleted/`; behind the pages, the valley
+    takes its place."""
+    name = (await read_form(request)).get(PHOTO_FIELD)
+    if not name:
+        raise FormError("malformed", 400)
+    folder = settings.backdrops_dir
+    return await _change_backdrop(
+        request, session, settings, lambda: backdrops.delete(folder, name)
+    )
+
+
+@router.post("/settings/backdrop/upload")
+async def upload_backdrop(request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+    """Add a photo to the folder (`multipart/form-data`, the file in `photo`, at most
+    `picture.MAX_BYTES`) and put it behind the pages."""
+    try:
+        upload = await read_upload(request, PHOTO_FIELD, picture.MAX_BYTES)
+    except FormError as error:
+        code = "too_large" if error.code == "too_large" else "malformed"
+        return await _backdrop_refusal(request, session, settings, code, error.status)
+    folder = settings.backdrops_dir
+    return await _change_backdrop(
+        request, session, settings, lambda: backdrops.add(folder, upload.filename, upload.data)
+    )
 
 
 # --------------------------------------------------------------------------------------

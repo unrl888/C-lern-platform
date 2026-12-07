@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{# Settings: what stands behind the pages, the valley or a photo of one's own, and how
+   blurred the photo is. Every control is a form that posts and comes back here, so the
+   new backdrop shows at once; static/js/settings.js only spares a click. Context: photos
+   (backdrops.Photo, by name), behind (the backdrops.Backdrop behind the pages, none for
+   the valley), folder (where the photos lie), max_level, max_bytes, error (a refusal to
+   say, or none). #}
+{% block title %}{{ W.NAV_SETTINGS }}{% endblock %}
+{% block head %}<script type="module" src="{{ static('js/settings.js') }}"></script>{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">Как выглядит платформа</p>
+  <h1>{{ W.NAV_SETTINGS }}</h1>
+</header>
+
+<section class="card settings" aria-labelledby="backdrop-title">
+  <header class="card-head">
+    <h2 id="backdrop-title" class="card-head__title">Фон</h2>
+    <span class="card-head__note">что стоит за страницами</span>
+  </header>
+  {% if error %}{{ m.message(error) }}{% endif %}
+
+  <form class="backdrops" method="post" action="/settings/backdrop/choose">
+    <ul class="backdrops__list">
+      <li class="backdrop">
+        <button class="backdrop__choose" type="submit" name="photo" value=""{% if not behind %} aria-current="true"{% endif %}>
+          <span class="backdrop__picture backdrop__picture--valley"></span>
+          <span class="backdrop__name">Долина</span>
+          {% if not behind %}<span class="backdrop__mark">{{ m.icon('check', 'icon--small') }}Сейчас</span>{% endif %}
+        </button>
+      </li>
+      {% for photo in photos %}
+      {% set on = behind is not none and behind.photo.name == photo.name %}
+      <li class="backdrop">
+        <button class="backdrop__choose" type="submit" name="photo" value="{{ photo.name }}"{% if on %} aria-current="true"{% endif %}>
+          <img class="backdrop__picture" src="{{ photo.thumb_url }}" alt="" draggable="false" loading="lazy">
+          <span class="backdrop__name" title="{{ photo.name }}">{{ photo.name }}</span>
+          {% if on %}<span class="backdrop__mark">{{ m.icon('check', 'icon--small') }}Сейчас</span>{% endif %}
+        </button>
+        <button class="backdrop__delete" type="submit" formaction="/settings/backdrop/delete" name="photo" value="{{ photo.name }}" aria-label="Удалить {{ photo.name }}" title="Удалить: фото уйдёт в папку .deleted">{{ m.icon('trash', 'icon--small') }}Удалить</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </form>
+
+  <div class="settings__controls">
+    {% if behind %}
+    <form class="blur" method="post" action="/settings/backdrop/blur" data-blur>
+      <label class="field__label" for="blur">Размытие</label>
+      <div class="blur__line">
+        <input class="blur__range" id="blur" name="blur" type="range" min="0" max="{{ max_level }}" step="1" value="{{ behind.level }}">
+        <output class="blur__value" for="blur">{{ behind.level }}</output>
+        <button class="button button--small" type="submit" data-blur-apply>Применить</button>
+      </div>
+      <p class="field__help">0 — фото чёткое, {{ max_level }} — размыто сильнее всего. Для каждого фото запоминается своё.</p>
+    </form>
+    {% else %}
+    <div class="blur">
+      <p class="field__label">Размытие</p>
+      <p class="field__help">Бывает только у фото: выберите его выше или загрузите своё.</p>
+    </div>
+    {% endif %}
+
+    <form class="upload" method="post" action="/settings/backdrop/upload" enctype="multipart/form-data" data-upload>
+      <label class="field__label" for="photo-file">Своё фото</label>
+      <div class="upload__line">
+        <input class="upload__file" id="photo-file" name="photo" type="file" accept="image/png,image/jpeg,image/webp" data-max-bytes="{{ max_bytes }}" data-too-large="{{ W.BACKDROP_ERRORS['too_large'].format(limit=P.size(max_bytes)) }}">
+        <label class="button button--primary upload__pick" for="photo-file" data-upload-pick hidden>{{ m.icon('upload') }}<span data-upload-label>Загрузить фото</span></label>
+        <button class="button button--primary upload__send" type="submit" data-upload-send>{{ m.icon('upload') }}Загрузить фото</button>
+      </div>
+      <p class="field__help">PNG, JPEG или WebP, до {{ P.size(max_bytes) }}. Фото лежат в папке <code>{{ folder }}</code>, удалённые — в <code>.deleted</code> внутри неё.</p>
+    </form>
+  </div>
+</section>
+{% endblock %}

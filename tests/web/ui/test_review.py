@@ -74,7 +74,7 @@ def plain(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-MENU = ["/", "/courses", "/review", "/stats"]
+MENU = ["/", "/courses", "/review", "/stats", "/settings"]
 
 
 def nav(found: Page) -> list[str]:

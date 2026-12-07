@@ -133,7 +133,7 @@ async def test_the_first_page_is_the_plan_for_today(
     first, second, _ = await lesson_ids(session_factory)
     course = f"/courses/{seeded.course_id}"
     found = await page(client, "/")
-    assert menu(found) == ["/", "/courses", "/review", "/stats"]
+    assert menu(found) == ["/", "/courses", "/review", "/stats", "/settings"]
     assert found.find("a", class_="menu__link", href="/", aria_current="page")
     assert found.find("p", class_="float-chip")  # the date, over the valley
     # Nothing attempted: the first lesson is to be started with its first task.
@@ -197,7 +197,7 @@ async def test_the_first_page_without_a_course(start: Start) -> None:
     async with start() as client:
         found = await page(client, "/")
         assert "Курсов пока нет" in found.text
-        assert menu(found) == ["/", "/courses", "/review", "/stats"]
+        assert menu(found) == ["/", "/courses", "/review", "/stats", "/settings"]
         lessons = await page(client, "/courses")
     assert "Курсов пока нет" in lessons.text
 

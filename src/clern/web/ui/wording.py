@@ -125,6 +125,7 @@ LESSON_STATES: Final = {
 NAV_TODAY: Final = "Сегодня"
 NAV_LESSONS: Final = "Уроки"
 NAV_STATS: Final = "Профиль"
+NAV_SETTINGS: Final = "Настройки"
 
 # The valley behind the pages (the World section of app.css): its name on the first page.
 WORLD_PLACE: Final = "Долина Арок"
@@ -808,6 +809,21 @@ FORM_ERRORS: Final = {
     "match_all": "Подберите пару к каждому элементу.",
     "empty_answer": "Введите ответ.",
     "answer_too_long": "Ответ слишком длинный.",
+}
+
+# Why a photo behind the pages could not be added, chosen, blurred or deleted
+# (`clern.web.ui.backdrops.Refusal`, and the upload's form errors).
+BACKDROP_ERRORS: Final = {
+    "empty": "Выберите файл с фото.",
+    "too_large": "Фото больше {limit}: выберите файл поменьше.",
+    "not_image": "Это не картинка. Подойдут фото в формате PNG, JPEG или WebP.",
+    "damaged": "Не получилось прочитать картинку: похоже, файл повреждён.",
+    "too_many_pixels": "В картинке слишком много точек: подойдёт фото до 60 мегапикселей.",
+    "missing": "Этого фото уже нет в папке. Страница обновлена.",
+    "no_photo": "Размытие бывает только у фото, а за страницами сейчас долина.",
+    "bad_level": "Размытие — число от 0 до {max_level}.",
+    "no_name": "Не нашлось свободного имени для файла: в папке слишком много похожих.",
+    "malformed": "Не получилось принять файл. Попробуйте ещё раз.",
 }
 
 HTTP_ERRORS: Final = {

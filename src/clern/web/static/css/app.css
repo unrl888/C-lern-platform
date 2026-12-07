@@ -5474,3 +5474,230 @@ a.bar-list__name {
     font-size: 0.75rem;
   }
 }
+
+/* -- Settings ----------------------------------------------------------------------- */
+
+/* What stands behind the pages: the valley and the photos of one's own as tiles, each a
+   button that puts it there; under them how blurred the photo is and a photo to add. No
+   glass in here: the tiles stand on the card's own. */
+.settings {
+  padding: 1.25rem 1.375rem 1.5rem;
+}
+
+.settings > .message {
+  margin-bottom: 1rem;
+}
+
+.backdrops__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.875rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.backdrop {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.backdrop__choose,
+.backdrop__delete,
+.blur__line,
+.upload__line {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.backdrop__choose {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.4375rem 0.4375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--pane);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.backdrop__choose:hover {
+  border-color: var(--border-strong);
+  background: var(--well);
+}
+
+/* The one behind the pages now: a green edge and a mark on its picture. */
+.backdrop__choose[aria-current] {
+  border-color: var(--accent);
+  background: var(--chosen);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.backdrop__picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  background: var(--surface-2);
+  object-fit: cover;
+}
+
+.backdrop__picture--valley {
+  background: url("../img/world/day.webp") 50% 50% / cover no-repeat;
+}
+
+@media (prefers-color-scheme: dark) {
+  .backdrop__picture--valley {
+    background-image: url("../img/world/dusk.webp");
+  }
+}
+
+.backdrop__name {
+  overflow: hidden;
+  padding: 0 0.3125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Small pills over the picture's top corners: «Сейчас» on the left, «Удалить» on the
+   right. */
+.backdrop__mark,
+.backdrop__delete {
+  position: absolute;
+  top: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.5rem;
+  padding: 0 0.5625rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.backdrop__mark {
+  left: 0.875rem;
+  background: var(--primary);
+  box-shadow: var(--shadow-float);
+  color: var(--primary-fg);
+  pointer-events: none;
+}
+
+/* Opaque: over any photo, in either theme, it can be read. */
+.backdrop__delete {
+  right: 0.875rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  color: var(--fg-soft);
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.backdrop__delete:hover {
+  border-color: var(--bad-border);
+  color: var(--bad);
+}
+
+.settings__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.blur,
+.upload {
+  flex: 1 1 18rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.blur > p,
+.upload > p {
+  margin: 0;
+}
+
+.blur__line,
+.upload__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+}
+
+.blur__range {
+  flex: 1 1 12rem;
+  max-width: 24rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.blur__value {
+  min-width: 2ch;
+  color: var(--fg-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Without the script: the browser's own file field, its button drawn like ours. */
+.upload__file {
+  min-width: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.upload__file::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.4375rem 0.875rem;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* With it: one button, the field out of sight but still there for the keyboard. */
+.upload__file--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.upload__file--hidden:focus-visible + .upload__pick {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.upload[aria-busy] .upload__pick {
+  opacity: 0.7;
+  cursor: progress;
+}

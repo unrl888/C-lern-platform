@@ -20,7 +20,7 @@
    the address. review_due (tasks due for review today) and week (charts.WeekStrip) come
    with every full page; error pages are rendered without them. #}
 {% set path = request.url.path %}
-{% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
+{% set section = menu if menu is defined else ('today' if path == '/' else 'review' if path.startswith('/review') else 'profile' if path.startswith('/stats') else 'settings' if path.startswith('/settings') else 'lessons' if path.startswith(('/courses', '/tasks', '/submissions')) else '') %}
 {% set due = review_due if review_due is defined else 0 %}
 {# Behind every page (the World section of app.css): a photo of one's own, chosen on the
    settings page (clern.web.ui.backdrops), or the valley. The photo is decoded before the
@@ -48,7 +48,7 @@
     <a class="brand" href="/" aria-label="clern — на главную">{{ m.logo() }}<span class="brand__name">clern</span></a>
     <nav class="menu" aria-label="Разделы">
       <ul class="menu__list">
-        {% for key, href, icon, label in (('today', '/', 'sun', W.NAV_TODAY), ('lessons', '/courses', 'grid', W.NAV_LESSONS), ('review', '/review', 'refresh', W.NAV_REVIEW), ('profile', '/stats', 'user', W.NAV_STATS)) %}
+        {% for key, href, icon, label in (('today', '/', 'sun', W.NAV_TODAY), ('lessons', '/courses', 'grid', W.NAV_LESSONS), ('review', '/review', 'refresh', W.NAV_REVIEW), ('profile', '/stats', 'user', W.NAV_STATS), ('settings', '/settings', 'settings', W.NAV_SETTINGS)) %}
         <li><a class="menu__link" href="{{ href }}"{% if section == key %} aria-current="{{ 'page' if path == href else 'true' }}"{% endif %}>{{ m.icon(icon) }}<span class="menu__label">{{ label }}</span>{% if key == 'review' and due %} <span class="menu__count">{{ due }}<span class="sr-only"> {{ P.plural(due, 'задача', 'задачи', 'задач') }} на сегодня</span></span>{% endif %}</a></li>
         {% endfor %}
       </ul>

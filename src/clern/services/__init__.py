@@ -21,6 +21,7 @@ from clern.services.actions import (
     run_custom,
     submit,
 )
+from clern.services.appearance import BackdropAction, backdrop_changed
 from clern.services.catalog import (
     CourseOutline,
     CourseSummary,
@@ -59,6 +60,7 @@ from clern.services.views import RatingView, TaskView
 
 __all__ = [
     "MASTERY_PERCENT",
+    "BackdropAction",
     "CodeInput",
     "CompletionWatcher",
     "Conflict",
@@ -88,6 +90,7 @@ __all__ = [
     "TaskSummary",
     "TaskView",
     "answer",
+    "backdrop_changed",
     "course_outline",
     "course_stats",
     "get_submission",

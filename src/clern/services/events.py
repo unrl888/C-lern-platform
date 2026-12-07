@@ -50,6 +50,14 @@ class EventKind(StrEnum):
     SUBMISSION_REQUEUED = "submission_requeued"
     """The runner found a submission left `running` by a crashed runner and queued it
     again. `{kind, reason}`."""
+    BACKDROP_CHANGED = "backdrop_changed"
+    """The learner changed what stands behind the pages, on the settings page. `{action,
+    photo, blur}`: `action` is `uploaded` (a new photo, put behind the pages), `chosen`,
+    `blurred` or `deleted`; `photo` is the name of the photo acted on in the folder of
+    photos, null when the valley was chosen; `blur` is that photo's level of blur after
+    the action, null for the valley and for a deleted photo. The change itself is made
+    on disk (`clern.web.ui.backdrops`), just before the event is written; an action
+    that changes nothing writes no event."""
 
 
 def record(

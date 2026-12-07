@@ -34,12 +34,13 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import Final, Literal
+from typing import Final
 from urllib.parse import quote
 
 from PIL import Image, ImageFilter, ImageOps
 
 from clern.log import get_logger
+from clern.services import BackdropAction
 from clern.web.ui.picture import MAX_BYTES, Picture, find_picture, media_type
 
 URL: Final = "/backdrop"
@@ -67,8 +68,6 @@ QUALITY: Final = 82
 SUFFIXES: Final = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 STEM_LENGTH: Final = 60
 WEBP: Final = "image/webp"
-
-type Action = Literal["uploaded", "chosen", "blurred", "deleted"]
 
 log = get_logger(__name__)
 # Changes of the choice and of the folder, one at a time.
@@ -137,7 +136,7 @@ class Choice:
 class Change:
     """What an action changed, for the event journal."""
 
-    action: Action
+    action: BackdropAction
     photo: str | None
     """The photo acted on; None when the valley was chosen."""
     blur: int | None
