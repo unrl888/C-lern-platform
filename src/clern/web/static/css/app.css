@@ -902,7 +902,6 @@ img {
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s;
 }
 
 .button:hover {
@@ -4643,6 +4642,36 @@ a.bar-list__name {
 .bar-list__mark {
   display: flex;
   justify-content: center;
+}
+
+/* -- Motion ------------------------------------------------------------------------- */
+
+/* Colours change softly under the pointer and between tabs. That is not motion: it is
+   for everyone. */
+.menu__link,
+.segments__item,
+.line-tabs__item,
+.task-row,
+.icon-button,
+.chip,
+.option,
+.next-row,
+.review-item,
+.attempt__link,
+.filters__item,
+.button {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* A press darkens a button a little. No transform: a button that shrank away from the
+   pointer at its edge would lose the click. */
+.button:active:not(:disabled),
+.icon-button:active:not(.icon-button--off) {
+  filter: brightness(0.92);
 }
 
 /* -- Wide screens ------------------------------------------------------------------- */
