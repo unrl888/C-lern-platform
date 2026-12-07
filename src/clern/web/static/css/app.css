@@ -2477,10 +2477,11 @@ a.card-head__note {
   text-decoration: none;
 }
 
+/* Green over the glass: alone, so faint a tint would leave the world showing through. */
 .tile--open,
 .tile--open:hover {
   border-color: var(--accent-border);
-  background: var(--accent-soft);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass);
 }
 
 .tile__head {
@@ -4114,7 +4115,7 @@ th.num:last-child {
 }
 
 .filters__item--current {
-  background: var(--pill);
+  background: linear-gradient(var(--pill), var(--pill)), var(--glass);
   border-color: transparent;
   color: var(--pill-fg);
   font-weight: 500;
@@ -4942,6 +4943,13 @@ table.stats-table tbody th a {
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+}
+
+/* These tabs stand on the world, not in a card: a pane of their own, which comes up as
+   the page opens (Motion). */
+.profile__tabs > .segments {
+  border-color: var(--glass-float-edge);
+  background: var(--glass-plain);
 }
 
 /* Rows of a name, a bar and a count: lessons, kinds of tasks. */
