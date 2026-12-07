@@ -14,6 +14,12 @@
 // each cropped one stands, for app.css. The whole scene standing still, as a page shows
 // it to who prefers less motion, goes to macos/world/: the window's own screens draw it.
 //
+// The menu's frosted glass is baked too (<theme>-glass.webp): the scene standing still,
+// without what twinkles, blurred and saturated as the menu's backdrop-filter would make
+// it, at a quarter of the size, as nothing sharp is left in it. The page lays it where the
+// valley is. A live blur as tall as the window over twinkling fireflies WebKit redraws in
+// strips, and they flicker.
+//
 // The stars, the fireflies and the lantern on the island are not baked: the page draws
 // them with CSS at the places of their circles in dusk.svg (left = cx / 1440, top =
 // cy / 900), a star in its colour as seen through the scene's veil.
@@ -152,6 +158,42 @@ async function bakeInPage(themes, W, H) {
     return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
   }
 
+  // The scene as seen through the menu: blurred by `blur` scene units (the drawing is 1440
+  // wide) and saturated as the menu's --blur-menu does, then a quarter of the size. The
+  // edge pixels are stretched outward first, so that the blur does not fade the edges.
+  function frost(image, blur) {
+    const { width: w, height: h } = image;
+    const sigma = (blur * W) / 1440;
+    const pad = Math.ceil(4 * sigma);
+    const scene = new OffscreenCanvas(w, h);
+    scene.getContext("2d").putImageData(image, 0, 0);
+    const wide = new OffscreenCanvas(w + 2 * pad, h + 2 * pad);
+    const g = wide.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(scene, pad, pad);
+    // From the scene (x, y, width, height) to the margin (x, y, width, height).
+    const margins = [
+      [0, 0, w, 1, pad, 0, w, pad],
+      [0, h - 1, w, 1, pad, pad + h, w, pad],
+      [0, 0, 1, h, 0, pad, pad, h],
+      [w - 1, 0, 1, h, pad + w, pad, pad, h],
+      [0, 0, 1, 1, 0, 0, pad, pad],
+      [w - 1, 0, 1, 1, pad + w, 0, pad, pad],
+      [0, h - 1, 1, 1, 0, pad + h, pad, pad],
+      [w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad],
+    ];
+    for (const margin of margins) g.drawImage(scene, ...margin);
+    const blurred = new OffscreenCanvas(wide.width, wide.height);
+    const b = blurred.getContext("2d");
+    b.filter = `blur(${sigma}px) saturate(140%)`;
+    b.drawImage(wide, 0, 0);
+    const small = new OffscreenCanvas(Math.round(w / 4), Math.round(h / 4));
+    const s = small.getContext("2d");
+    s.imageSmoothingQuality = "high";
+    s.drawImage(blurred, pad, pad, w, h, 0, 0, small.width, small.height);
+    return s.getImageData(0, 0, small.width, small.height);
+  }
+
   async function encode(image, [x0, y0, x1, y1], quality) {
     const canvas = new OffscreenCanvas(x1 - x0, y1 - y0);
     canvas.getContext("2d").putImageData(image, -x0, -y0);
@@ -187,6 +229,16 @@ async function bakeInPage(themes, W, H) {
       0.9,
     );
     stills[`${theme}.webp`] = await encode(await render(defs, kids.map(html)), [0, 0, W, H], 0.85);
+    // The menu's blur(24px) is 12 units of the drawing on a stage 2900 px wide: between a
+    // window of 16:10 and an ultrawide one.
+    const glass = frost(
+      await render(
+        defs,
+        kids.filter((el, i) => roles[i] !== "stars" && roles[i] !== "fireflies").map(html),
+      ),
+      12,
+    );
+    files[`${theme}-glass.webp`] = await encode(glass, [0, 0, glass.width, glass.height], 0.9);
 
     const moving = {};
     for (const [i, el] of kids.entries()) {
