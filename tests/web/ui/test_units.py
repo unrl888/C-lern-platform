@@ -43,6 +43,7 @@ from clern.web.ui.present import (
     ratio,
     short_day,
     size,
+    weekday,
 )
 from clern.web.ui.routes import attempt_events, course_url, rating_input
 
@@ -343,6 +344,60 @@ def test_vendored_files_are_listed_with_checksums() -> None:
 # --------------------------------------------------------------------------------------
 
 NB = "\N{NO-BREAK SPACE}"
+
+
+def test_numbers_in_words() -> None:
+    assert W.spelled(1, "задачу", "задачи", "задач") == "одну задачу"
+    assert W.spelled(4, "задачу", "задачи", "задач") == "четыре задачи"
+    assert W.spelled(10, "задачу", "задачи", "задач") == "десять задач"
+    # Past ten, and for nothing at all, digits.
+    assert W.spelled(11, "задачу", "задачи", "задач") == f"11{NB}задач"
+    assert W.spelled(0, "задачу", "задачи", "задач") == f"0{NB}задач"
+
+
+def test_the_plan_for_today() -> None:
+    assert W.today_plan(3, False, 0) == "Начать урок 3"
+    assert W.today_plan(3, True, 0) == "Закончить урок 3"
+    assert W.today_plan(3, True, 4) == f"Закончить урок 3 и{NB}повторить четыре задачи"
+    assert W.today_plan(None, False, 1) == "Повторить одну задачу"
+    assert W.today_plan(None, False, 0) == "На сегодня всё сделано"
+
+    assert W.today_details(4, False, 0) == f"В уроке 4{NB}задачи."
+    assert W.today_details(1, True, 0) == f"В уроке осталась 1{NB}задача."
+    assert W.today_details(5, True, 3) == (
+        f"В уроке осталось 5{NB}задач. Повторение — по трём темам, которые пора освежить."
+    )
+    assert W.today_details(None, False, 1) == (
+        "Все уроки закрыты. Повторение — по одной теме, которую пора освежить."
+    )
+    assert W.today_details(None, False, 21).endswith("по 21 теме, которую пора освежить.")
+    assert W.today_details(None, False, 0) == "Все уроки закрыты. Повторять сегодня нечего."
+
+    assert W.topics_to_refresh(0) == "Сегодня повторять нечего"
+    assert W.topics_to_refresh(1) == "Одну тему пора освежить"
+    assert W.topics_to_refresh(3) == "Три темы пора освежить"
+    assert W.topics_to_refresh(12) == f"12{NB}тем пора освежить"
+
+
+def test_the_days_ahead() -> None:
+    today = date(2026, 12, 5)  # a Saturday
+    assert W.on_day(date(2026, 12, 6), today) == "завтра"
+    assert W.on_day(date(2026, 12, 8), today) == "во вторник"
+    assert W.on_day(date(2026, 12, 11), today) == "в пятницу"
+    assert W.on_day(date(2026, 12, 12), today) == f"12{NB}декабря"  # a week ahead: the date
+    assert W.on_day(date(2027, 1, 2), today) == f"2{NB}января 2027"
+
+    upcoming = [
+        (date(2026, 12, 6), 2),
+        (date(2026, 12, 8), 2),
+        (date(2026, 12, 9), 1),
+        (date(2026, 12, 20), 5),
+    ]
+    assert W.coming_days(today, upcoming) == f"завтра 2{NB}темы, во вторник 2, в среду 1"
+    assert W.coming_days(today, upcoming[:1]) == f"завтра 2{NB}темы"
+    assert W.coming_days(today, []) == ""
+    assert weekday(date(2026, 12, 6)) == f"Воскресенье, 6{NB}декабря"
+    assert weekday(date(2026, 12, 7)) == f"Понедельник, 7{NB}декабря"
 
 
 def test_days_and_shares() -> None:

@@ -122,6 +122,17 @@ MONTHS_SHORT: Final = (
 )
 
 
+WEEKDAYS_LONG: Final = (
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота",
+    "воскресенье",
+)
+
+
 def timestamp(moment: datetime) -> str:
     """A server-side rendering in UTC; the page script shows it in the user's time zone."""
     utc = moment.astimezone(UTC)
@@ -138,6 +149,11 @@ def day(value: date, today: date | None = None) -> str:
     if today is None or value.year != today.year:
         text += f" {value.year}"
     return text
+
+
+def weekday(value: date) -> str:
+    """`Воскресенье, 6 декабря`: a day with its name, for a page's heading."""
+    return f"{WEEKDAYS_LONG[value.weekday()].capitalize()}, {day(value, value)}"
 
 
 def short_day(value: date) -> str:

@@ -6,6 +6,7 @@ Plain strings only: templates escape them like any other text.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Final
 
 from clern.db.models import RATING_COMMENT_LIMIT
@@ -30,7 +31,8 @@ from clern.services.errors import (
     ServiceError,
 )
 from clern.services.progress import MASTERY_PERCENT
-from clern.web.ui.present import NBSP, count, integer, lines_text, size
+from clern.web.ui.present import NBSP, count, integer, lines_text, plural, size
+from clern.web.ui.present import day as day_text
 
 # --------------------------------------------------------------------------------------
 # Tasks
@@ -108,10 +110,131 @@ FELT_USEFULNESS: Final = {
 COMMENT_LIMIT: Final = RATING_COMMENT_LIMIT
 """Characters in a rating's comment."""
 
+LESSON_STATES: Final = {
+    "closed": "закрыт",
+    "current": "текущий",
+    "started": "начат",
+    "fresh": "не начат",
+    "empty": "без задач",
+}
+
 MASTERY_NOTE: Final = (
     f"Урок закрыт, когда решено не меньше {MASTERY_PERCENT}{NBSP}% его задач."
     " Открывать можно любые задачи, в любом порядке."
 )
+
+# --------------------------------------------------------------------------------------
+# The menu and the first page
+# --------------------------------------------------------------------------------------
+
+NAV_TODAY: Final = "Сегодня"
+NAV_LESSONS: Final = "Уроки"
+NAV_STATS: Final = "Профиль"
+
+MOTTO: Final = ("учись быстро", "помни долго")
+
+_SPELLED: Final = (
+    "одну",
+    "две",
+    "три",
+    "четыре",
+    "пять",
+    "шесть",
+    "семь",
+    "восемь",
+    "девять",
+    "десять",
+)
+_SPELLED_DATIVE: Final = (
+    "одной",
+    "двум",
+    "трём",
+    "четырём",
+    "пяти",
+    "шести",
+    "семи",
+    "восьми",
+    "девяти",
+    "десяти",
+)
+_ON_WEEKDAY: Final = (
+    "в понедельник",
+    "во вторник",
+    "в среду",
+    "в четверг",
+    "в пятницу",
+    "в субботу",
+    "в воскресенье",
+)
+
+
+def spelled(number: int, one: str, few: str, many: str) -> str:
+    """`четыре задачи`: a number up to ten in words, a larger one in digits. The words fit
+    a feminine noun in the accusative: `повторить одну задачу`."""
+    if 1 <= number <= len(_SPELLED):
+        return f"{_SPELLED[number - 1]} {plural(number, one, few, many)}"
+    return count(number, one, few, many)
+
+
+def today_plan(lesson: int | None, started: bool, review: int) -> str:
+    """The day's plan in a line: the lesson to go on with (its number) and today's
+    review tasks."""
+    again = spelled(review, "задачу", "задачи", "задач")
+    if lesson is None:
+        return f"Повторить {again}" if review else "На сегодня всё сделано"
+    plan = f"{'Закончить' if started else 'Начать'} урок {lesson}"
+    return f"{plan} и{NBSP}повторить {again}" if review else plan
+
+
+def today_details(left: int | None, started: bool, topics_due: int) -> str:
+    """Under the plan: tasks of the lesson not solved yet (None without a lesson to go on
+    with) and the topics today's review covers."""
+    parts = []
+    if left is not None:
+        tasks = count(left, "задача", "задачи", "задач")
+        verb = plural(left, "осталась", "осталось", "осталось")
+        parts.append(f"В уроке {verb} {tasks}." if started else f"В уроке {tasks}.")
+    else:
+        parts.append("Все уроки закрыты.")
+    if topics_due:
+        noun = plural(topics_due, "теме", "темам", "темам")
+        which = plural(topics_due, "которую", "которые", "которые")
+        number = (
+            _SPELLED_DATIVE[topics_due - 1]
+            if topics_due <= len(_SPELLED_DATIVE)
+            else integer(topics_due)
+        )
+        parts.append(f"Повторение — по {number} {noun}, {which} пора освежить.")
+    elif left is None:
+        parts.append("Повторять сегодня нечего.")
+    return " ".join(parts)
+
+
+def topics_to_refresh(number: int) -> str:
+    """The heading of today's review: `Три темы пора освежить`."""
+    if not number:
+        return "Сегодня повторять нечего"
+    return f"{spelled(number, 'тему', 'темы', 'тем')} пора освежить".capitalize()
+
+
+def on_day(day: date, today: date) -> str:
+    """`завтра`, `во вторник`, `14 декабря`: a day ahead, as a schedule names it."""
+    ahead = (day - today).days
+    if ahead == 1:
+        return "завтра"
+    if 1 < ahead < 7:
+        return _ON_WEEKDAY[day.weekday()]
+    return day_text(day, today)
+
+
+def coming_days(today: date, upcoming: Sequence[tuple[date, int]], shown: int = 3) -> str:
+    """The nearest days of the review schedule, each with the topics that return on it:
+    `завтра 2 темы, во вторник 2, в среду 1`. Empty when nothing is scheduled."""
+    parts = []
+    for index, (day, number) in enumerate(upcoming[:shown]):
+        amount = topics(number) if index == 0 else integer(number)
+        parts.append(f"{on_day(day, today)} {amount}")
+    return ", ".join(parts)
 
 
 # --------------------------------------------------------------------------------------
@@ -119,7 +242,6 @@ MASTERY_NOTE: Final = (
 # --------------------------------------------------------------------------------------
 
 NAV_REVIEW: Final = "Повторение"
-NAV_STATS: Final = "Статистика"
 
 REVIEW_LEAD: Final = (
     "Решённые темы возвращаются через 1, 3, 7, 16 и 35 дней — так они не забываются."
