@@ -12,10 +12,14 @@ from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import parse_qs
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from starlette.responses import Response
+from starlette.types import Scope
 
 from clern.web.headers import style_nonce
 from clern.web.ui import markup, picture, present, results, wording
@@ -56,6 +60,19 @@ def static_url(path: str) -> str:
     if not file.resolve().is_relative_to(STATIC_DIR) or not file.is_file():
         raise FileNotFoundError(f"no static file {path!r}")
     return f"/static/{path}?v={_digest(path, file.stat().st_mtime)}"
+
+
+class VersionedStaticFiles(StaticFiles):
+    """The static files. One named without `?v=` (the pictures the stylesheet names) is
+    asked about again each time it is used, and an unchanged one costs a 304: otherwise
+    after an update the browser could keep an old picture next to a new stylesheet that
+    places it differently."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if "v" not in parse_qs(scope.get("query_string", b"").decode("latin-1")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def picture_url(request: Request) -> str:

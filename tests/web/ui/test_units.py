@@ -28,7 +28,7 @@ from clern.web.headers import (
     content_security_policy,
     style_nonce,
 )
-from clern.web.ui import STATIC_DIR
+from clern.web.ui import STATIC_DIR, VersionedStaticFiles
 from clern.web.ui import wording as W
 from clern.web.ui.forms import Form, FormError, read_form
 from clern.web.ui.markup import code_lines, markdown, markdown_inline, markdown_text
@@ -319,6 +319,22 @@ def test_own_static_files_load_nothing_from_elsewhere() -> None:
             assert "new Function" not in text, path
             assert "innerHTML" not in text, path
             assert '.setAttribute("style"' not in text, path
+
+
+@pytest.mark.asyncio
+async def test_a_static_file_named_without_a_version_is_asked_about_again() -> None:
+    app = Starlette()
+    app.mount("/static", VersionedStaticFiles(directory=STATIC_DIR))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        plain = await client.get("/static/img/dusk.svg")
+        versioned = await client.get("/static/css/app.css?v=0123456789ab")
+        missing = await client.get("/static/img/no-such.svg")
+    assert plain.status_code == 200
+    assert plain.headers["cache-control"] == "no-cache"
+    assert versioned.status_code == 200
+    assert "cache-control" not in versioned.headers
+    assert missing.status_code == 404
 
 
 def test_vendored_files_are_listed_with_checksums() -> None:
