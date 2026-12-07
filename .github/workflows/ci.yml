@@ -59,5 +59,12 @@ jobs:
       - name: Build sandbox image
         run: docker build -t clern-sandbox:dev sandbox-image
 
+      # The runner image ships PostgreSQL without putting it on PATH. The desktop tests
+      # run a cluster of their own with it; without it they are skipped.
+      - name: Find PostgreSQL binaries
+        run: |
+          bin="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$bin" ]; then echo "$bin" >> "$GITHUB_PATH"; fi
+
       - name: Test
         run: uv run pytest
