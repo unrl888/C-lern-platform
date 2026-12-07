@@ -154,9 +154,9 @@ async def test_the_review_queue(
     links = [e.attrs["href"] for e in found.find("a", class_="review-item")]
     assert links == [f"/tasks/{fmt}?from=review", f"/tasks/{rsum}?from=review"]
     assert found.find("a", class_="button--primary", href=f"/tasks/{fmt}?from=review")
-    assert plain(f"Сегодня, {day_label(today(), today())} 2 задачи по 2 темам") in found.text
-    assert "Урок 1." in found.text
-    assert "Урок 3." in found.text
+    assert plain(f"Сегодня, {day_label(today(), today())} 2 задачи из 2 тем") in found.text
+    assert "Урок 1 ·" in found.text
+    assert "Урок 3 ·" in found.text
     # Each on its step of the ladder, with the day it was last attempted.
     assert found.text.count("ступень 2 из 5") == 2
     assert found.text.count("решалась сегодня") == 2

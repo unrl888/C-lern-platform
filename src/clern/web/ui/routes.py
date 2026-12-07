@@ -565,6 +565,7 @@ async def stats_page(
         "heatmap": charts.heatmap(stats.activity, stats.today),
         "weekly": charts.weekly_chart(stats.activity, stats.today),
         "verdict_bars": charts.verdict_bars(stats.verdicts),
+        "learner": settings.learner_name,
     }
     return await page(request, session, "stats.html", context)
 

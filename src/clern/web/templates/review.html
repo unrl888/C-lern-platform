@@ -8,15 +8,15 @@
 {% set items = queue.items %}
 {% set several_courses = (items|map(attribute='course_id')|unique|list|length) > 1 %}
 <header class="page-head">
+  <p class="eyebrow">{{ W.REVIEW_LEAD }}</p>
   <h1>{{ W.NAV_REVIEW }}</h1>
-  <p class="lead">{{ W.REVIEW_LEAD }}</p>
 </header>
 
 {% if items %}
 <section class="card review-hero" aria-label="Сегодня">
   <div class="review-hero__text">
     <p class="eyebrow">Сегодня, {{ P.day(queue.today, queue.today) }}</p>
-    <p class="review-hero__count">{{ P.count(items|length, 'задача', 'задачи', 'задач') }} <span class="review-hero__topics">по {{ P.count(items|sum(attribute='topics'), 'теме', 'темам', 'темам') }}</span></p>
+    <p class="review-hero__count">{{ P.count(items|length, 'задача', 'задачи', 'задач') }} <span class="review-hero__topics">из {{ P.count(items|sum(attribute='topics'), 'темы', 'тем', 'тем') }}</span></p>
     <p class="review-upcoming">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>
   </div>
   <div class="review-hero__start">
@@ -29,9 +29,9 @@
 <div class="review-columns">
   {% if items %}
   <section class="card review-queue" aria-labelledby="review-queue-title">
-    <header class="panel__head">
-      <h2 id="review-queue-title" class="panel__title">Очередь на сегодня</h2>
-      <span class="panel__note">сначала темы, что ждут дольше</span>
+    <header class="card-head">
+      <h2 id="review-queue-title" class="card-head__title">Очередь на сегодня</h2>
+      <span class="card-head__note">сначала темы, что ждут дольше</span>
     </header>
     <ol class="review-list">
       {% for item in items %}
@@ -40,10 +40,9 @@
           <span class="review-item__number">{{ loop.index }}</span>
           <span class="review-item__name">
             <span class="review-item__title">{{ item.title }}</span>
-            <span class="review-item__lesson">{% if several_courses %}{{ item.course_title }} · {% endif %}Урок {{ item.lesson_number }}. {{ item.lesson_title }} · {{ W.TASK_TYPES.get(item.type, item.type) }}</span>
+            <span class="review-item__lesson">{% if several_courses %}{{ item.course_title }} · {% endif %}Урок {{ item.lesson_number }} · {{ item.lesson_title }} · {{ W.TASK_TYPES.get(item.type, item.type)|lower }}{% if item.last_attempt_on %} · <span class="review-item__last">решалась {{ W.days_ago((queue.today - item.last_attempt_on).days) }}</span>{% endif %}</span>
           </span>
           {{ m.stage_cells(item.stage, ladder|length) }}
-          <span class="review-item__last">{% if item.last_attempt_on %}решалась {{ W.days_ago((queue.today - item.last_attempt_on).days) }}{% endif %}</span>
         </a>
       </li>
       {% endfor %}
@@ -55,7 +54,7 @@
     {{ m.cells_art('000000000') }}
     <p><strong>Повторять пока нечего.</strong></p>
     <p class="muted">Темы попадают сюда, когда вы решаете задачи: решённая сегодня задача приведёт свои темы на повторение завтра.</p>
-    <p><a href="/">К курсам</a></p>
+    <p><a href="/courses">К урокам</a></p>
     {% elif queue.waiting %}
     {{ m.cells_art('000020001') }}
     <p><strong>На сегодня ещё есть темы, но задачи по ним вы решали только что.</strong></p>
@@ -66,16 +65,16 @@
     <p><strong>На сегодня всё повторено.</strong></p>
     {% if queue.next_due_on %}<p class="muted">Следующее повторение — {{ W.in_days((queue.next_due_on - queue.today).days) }}, {{ P.day(queue.next_due_on, queue.today) }}.</p>{% endif %}
     <p class="review-upcoming">{{ W.review_upcoming(queue.tomorrow, queue.week) }}</p>
-    <p><a href="/stats">Посмотреть статистику</a></p>
+    <p><a href="/stats">Открыть профиль</a></p>
     {% endif %}
   </div>
   {% endif %}
 
   {% if queue.scheduled %}
   <section class="card review-calendar" aria-labelledby="review-calendar-title">
-    <header class="panel__head">
-      <h2 id="review-calendar-title" class="panel__title">Ближайшие недели</h2>
-      <span class="panel__note">сколько тем вернётся в каждый день</span>
+    <header class="card-head">
+      <h2 id="review-calendar-title" class="card-head__title">Ближайшие недели</h2>
+      <span class="card-head__note">сколько тем вернётся в каждый день</span>
     </header>
     <div class="review-calendar__scroll">
       <div class="review-calendar__grid">
@@ -97,7 +96,7 @@
 </div>
 
 <details class="card review-rules" id="rules"{% if not items %} open{% endif %}>
-  <summary class="review-rules__summary">{{ m.icon('info') }}Как устроено повторение{{ m.icon('down', 'review-rules__chevron') }}</summary>
+  <summary class="review-rules__summary">{{ m.icon('info') }}Как работает повторение{{ m.icon('down', 'review-rules__chevron') }}</summary>
   <div class="review-rules__body">
     <ol class="ladder" aria-label="Ступени и паузы">
       {% for box, days in ladder %}

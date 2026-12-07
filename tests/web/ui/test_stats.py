@@ -1,4 +1,4 @@
-"""The statistics page: empty, filled, and switching between courses."""
+"""The profile: empty, filled, and switching between courses."""
 
 from __future__ import annotations
 
@@ -49,9 +49,17 @@ def sections(found: Page) -> list[str]:
 async def test_nothing_attempted(client: httpx.AsyncClient, seeded: Seeded) -> None:
     found = await page(client, "/stats")
     assert found.find("a", class_="menu__link", href="/stats", aria_current="page")
+    # The learner's card is there from the start; the numbers wait for an attempt.
+    assert found.find("svg", class_="avatar")
+    assert "Ученик" in found.text  # no name is set
+    assert "0 из 12 задач решено" in found.text
+    assert "0 из 3 уроков закрыто" in found.text
+    assert "сегодня повторять нечего" in found.text
+    assert "Занимаюсь с" not in found.text
     assert "В этом курсе ещё не было попыток" in found.text
     assert found.find("a", href=f"/courses/{seeded.course_id}")
     assert sections(found) == []
+    assert not found.find("input", type="radio")
     assert not found.find("svg", class_="activity__svg")
     assert not found.find("nav", class_="filters")  # one course: nothing to switch
 
@@ -61,6 +69,16 @@ async def test_no_courses(start: Start) -> None:
     async with start(timezone=midday_zone()) as client:
         found = await page(client, "/stats")
     assert "Курсов пока нет" in found.text
+
+
+async def test_the_learner_is_called_by_name(start: Start, seeded: Seeded) -> None:
+    async with start(timezone=midday_zone(), learner_name="  Алекс ") as client:
+        profile = await page(client, "/stats")
+        first = await page(client, "/")
+    assert profile.find("h2", id="profile-name")
+    assert "Алекс Курс «" in profile.text
+    assert "Ученик" not in profile.text
+    assert "Привет, Алекс" in first.text
 
 
 async def test_a_course_with_attempts(
@@ -81,29 +99,43 @@ async def test_a_course_with_attempts(
     found = await page(client, "/stats")
 
     assert sections(found) == [
-        "stats-summary",
         "stats-activity",
-        "stats-weeks",
-        "stats-verdicts",
-        "stats-topics",
         "stats-lessons",
         "stats-types",
+        "stats-topics",
+        "stats-verdicts",
+        "stats-weeks",
         "stats-recent",
     ]
+    # Below the activity the sections are behind four tabs, the progress first.
+    radios = found.find("input", type="radio", name="profile")
+    assert [radio.attrs["id"] for radio in radios] == [
+        "tab-progress",
+        "tab-topics",
+        "tab-verdicts",
+        "tab-history",
+    ]
+    assert [radio.attrs["id"] for radio in radios if "checked" in radio.attrs] == ["tab-progress"]
+    assert {radio.attrs["form"] for radio in radios} == {"tabs"}
+    assert found.find("form", id="tabs")
     text = found.text
-    assert "Решено задач 3 из 12" in text
-    assert "С первой попытки 67 %" in text  # the choice and the code; not the short answer
-    assert "Дней занятий 1 1 день подряд" in text
-    # Activity: a cell per day for half a year, with its table; today's cell says what
-    # happened (in the tile's row of the last days and in the menu's week too).
-    assert len(found.find("div", class_="heatmap__week")) == 26
     today = study_day(datetime.now(UTC), ZoneInfo(midday_zone()))
+    # The learner's card.
+    assert "3 из 12 задач решено" in text
+    assert "0 из 3 уроков закрыто" in text
+    assert "67 % с первой попытки" in text  # the choice and the code; not the short answer
+    assert "серия 1 день · 1 день занятий" in text
+    assert f"Занимаюсь с {day_label(today, today)}".replace("\xa0", " ") in text
+    # Activity: a cell per day for half a year, with its table; today's cell says what
+    # happened (in the menu's week too).
+    assert len(found.find("div", class_="heatmap__week")) == 26
     title = f"{day_label(today, today)}: верно — 3, с ошибкой — 1"
-    cells = found.find("span", class_="cell--l2", title=title)
-    assert len(cells) == 3
-    assert found.find("details", class_="stats-table-toggle")
-    assert "4 попытки за полгода" in text
+    assert len(found.find("span", class_="cell--day", title=title)) == 1
+    assert len(found.find("span", class_="cell--l2", title=title)) == 2
+    assert len(found.find("details", class_="stats-table-toggle")) == 2  # days, lessons
+    assert "4 проверки за полгода" in text
     assert "1 день занятий" in text
+    assert "Серия 1 день" in text
     # And a column per week for twelve weeks.
     (svg,) = found.find("svg", class_="activity__svg")
     assert svg.attrs["role"] == "img"
@@ -117,9 +149,12 @@ async def test_a_course_with_attempts(
         assert W.verdict(code).title in text
     assert "3 · 60 %" in text  # OK: 3 of 5
     assert len(found.find("svg", class_="verdict-bars__svg")) == 3
-    # Lessons: the first is the one to go on with, the second has nothing solved.
-    assert "Текущий" in text
-    assert "Не начат" in text
+    # Lessons: a bar each, a link to the lesson; the first is the one to go on with.
+    assert len(found.find("li", class_="bar-list__row--lesson")) == 3
+    assert len(found.find("a", class_="bar-list__name")) == 3
+    assert len(found.find("span", class_="stats-current")) == 1
+    assert "1/4 решено" in text
+    assert len(found.find("li", class_="bar-list__row--type")) == 10
     # Topics: labels in code.
     assert found.find("code")
     assert "recursion" in text
@@ -154,7 +189,7 @@ async def test_switching_courses(
     found = await page(client, "/stats")
     assert found.find("a", href=f"/stats?course={other}", aria_current="page")
     assert "Второй курс" in found.text
-    assert "Решено задач 1 из 12" in found.text
+    assert "1 из 12 задач решено" in found.text
     found = await page(client, f"/stats?course={seeded.course_id}")
     assert found.find("a", href=f"/stats?course={seeded.course_id}", aria_current="page")
     assert "В этом курсе ещё не было попыток" in found.text
