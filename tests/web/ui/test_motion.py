@@ -19,12 +19,16 @@ from .support import HTMX, post_form, submission_id
 
 CSS = (STATIC_DIR / "css" / "app.css").read_text()
 NO_PREFERENCE = "prefers-reduced-motion: no-preference"
-GLASS = frozenset({"card", "tile", "empty-state", "sidebar"})
+# What blurs the world behind it (`backdrop-filter`).
+GLASS = frozenset({"card", "tile", "empty-state", "sidebar", "float-chip", "button--float"})
 # Blocks that come up as the page opens or as they arrive; glass inside one would lose
 # its blur while it moves.
 MOVING = frozenset(
     {
         "page-head",
+        "hero__hello",
+        "hero__plan",
+        "hero__details",
         "crumbs",
         "error-page",
         "message",
@@ -147,7 +151,18 @@ def test_the_selector_helpers() -> None:
     found = subjects(".a > .b, :where(.c .d, .e:not(.f)), .g :is(.h > *, .i), :is(.j) .k")
     assert list(found) == [".b", ".d", ".e:not(.f)", "*", ".i", ".k"]
     assert own_classes(".e.k:not(.f, :has(.g))") == {"e", "k"}
-    assert {"card", "hero", "lesson-panel", "tile", "rating", "sidebar"} <= glass_classes()
+    assert {"card", "today-card", "lesson-panel", "tile", "rating", "sidebar"} <= glass_classes()
+    assert {"float-chip", "button--float"} <= glass_classes()
+
+
+def test_every_pane_of_glass_is_known() -> None:
+    blurring = [
+        rule for rule in rules(CSS) if re.search(r"(?:^|;)\s*backdrop-filter\s*:", rule.body)
+    ]
+    assert blurring
+    for rule in blurring:
+        for subject in subjects(rule.selector):
+            assert own_classes(subject) & GLASS, (rule.selector, subject)
 
 
 def test_who_prefers_less_motion_gets_none() -> None:

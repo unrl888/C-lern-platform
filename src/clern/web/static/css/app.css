@@ -697,7 +697,7 @@ pre {
 .chip,
 .filters,
 .cells-legend,
-.motto,
+.float-chip,
 .editor-card__bar,
 .editor-card__foot,
 .answer-card__title,
@@ -2009,85 +2009,91 @@ a.card-head__note {
   padding: 1.25rem 1.375rem;
 }
 
-/* -- Today -------------------------------------------------------------------------- */
+/* -- Today ------------------------------------------------------------------------- */
 
-/* The day's plan: the words on the left, the picture on the right. */
-.hero {
-  display: flex;
-  flex-wrap: wrap;
-  overflow: hidden;
+/* The day's plan is written over the world; the three cards stand at the foot of the
+   window. On a wide screen the cards keep to the left and leave the valley open. */
+.page--today {
+  max-width: none;
+  min-height: 100vh;
+  justify-content: space-between;
+  gap: 1.75rem;
+  padding-bottom: var(--frame);
 }
 
-.hero__text {
-  flex: 1 1 21rem;
+.today-top {
   display: flex;
   flex-direction: column;
-  gap: 1.375rem;
-  min-width: 0;
-  padding: 2.125rem 2.25rem 1.625rem;
+  gap: 3.5rem;
+}
+
+/* Small panes of glass over the world: today's date and the name of the place. */
+.float-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+
+.float-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 1rem;
+  border: 1px solid var(--glass-float-edge);
+  border-radius: 999px;
+  background: var(--glass-float);
+  -webkit-backdrop-filter: var(--blur-float);
+  backdrop-filter: var(--blur-float);
+  color: var(--fg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.float-chip .icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  color: var(--icon);
+  stroke-width: 2;
+}
+
+.hero {
+  max-width: 40rem;
 }
 
 .hero__hello {
   margin: 0 0 0.625rem;
-  color: var(--muted);
+  color: var(--hello);
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 .hero__plan {
-  max-width: 20ch;
   margin: 0;
-  font-size: 1.875rem;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  color: var(--fg-strong);
+  font-size: 3rem;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  text-shadow: var(--text-glow);
   text-wrap: balance;
 }
 
 .hero__details {
-  max-width: 44ch;
-  margin: var(--space-3) 0 0;
-  color: var(--muted);
+  max-width: 52ch;
+  margin: 1rem 0 0;
+  color: var(--fg-soft);
+  font-size: 1rem;
+  line-height: 1.55;
 }
 
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.625rem;
-}
-
-.hero__actions .button {
-  min-height: 2.5rem;
-}
-
-.motto {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  margin: auto 0 0;
-  color: var(--subtle);
-  font-size: 0.75rem;
-  letter-spacing: 0.03em;
-}
-
-.motto__star {
-  color: var(--warm);
-}
-
-.hero__picture {
-  flex: 1 1 25rem;
-  position: relative;
-  min-height: max(18.75rem, 30vh);
-  margin: 0.625rem;
-  border-radius: 12px;
-  background: #0b1220;
-  overflow: hidden;
-}
-
-.hero__picture img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 20%;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
 }
 
 .today {
@@ -2095,15 +2101,16 @@ a.card-head__note {
   align-items: stretch;
   flex-wrap: wrap;
   gap: var(--space-4);
+  max-width: 84rem;
 }
 
 .today-card {
-  flex: 1 1 17.5rem;
+  flex: 1 1 16.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
   min-width: 0;
-  padding: 1.25rem 1.375rem;
+  padding: 1.375rem 1.5rem;
 }
 
 .today-card__head {
@@ -2139,12 +2146,14 @@ a.card-head__note {
 .today-card__progress {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
+  gap: var(--space-4);
 }
 
 .today-card__cells {
   flex: none;
-  max-width: 7.25rem;
+  display: grid;
+  grid-template-columns: repeat(6, 18px);
+  gap: 5px;
 }
 
 .today-card__count {
@@ -2155,7 +2164,9 @@ a.card-head__note {
 
 .today-card__action {
   align-self: flex-start;
+  min-height: 2.75rem;
   margin-top: auto;
+  padding-inline: 1.25rem;
 }
 
 .today-card__streak {
@@ -2173,7 +2184,7 @@ a.card-head__note {
   font-size: 2.5rem;
   line-height: 1;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2191,15 +2202,15 @@ a.card-head__note {
   align-items: center;
   gap: var(--space-3);
   margin-top: auto;
-  padding: 0.625rem var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  padding: 0.6875rem 0.875rem;
+  border: 1px solid var(--well-edge);
+  border-radius: 16px;
   background: var(--well);
   color: var(--fg);
 }
 
 .next-row:hover {
-  border-color: var(--border-strong);
+  background: var(--button-hover);
   color: var(--fg);
   text-decoration: none;
 }
@@ -2216,7 +2227,7 @@ a.card-head__note {
 }
 
 .next-row .icon {
-  color: var(--muted);
+  color: var(--icon);
 }
 
 .topic-list {
@@ -2246,6 +2257,31 @@ a.card-head__note {
 .topic-list .cells {
   flex: none;
   flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.topic-list .cell {
+  width: 13px;
+  height: 13px;
+}
+
+/* One theme's word or icon or the other's: by day, at dusk. */
+.by-dusk {
+  display: none;
+}
+
+.by-day {
+  display: contents;
+}
+
+@media (prefers-color-scheme: dark) {
+  .by-day {
+    display: none;
+  }
+
+  .by-dusk {
+    display: contents;
+  }
 }
 
 /* -- Course ------------------------------------------------------------------------- */
@@ -4949,6 +4985,11 @@ a.bar-list__name {
   filter: brightness(0.92);
 }
 
+/* What lifts under the pointer (below) is placed, so that its strip can be. */
+.lift {
+  position: relative;
+}
+
 /* Short, small, once. As a page opens, its blocks come up one after another; what comes
    later (a result, a hint, the solution, another lesson, the rating) comes up as it
    arrives; a tab's panel fades in. What keeps it from glitching:
@@ -4964,7 +5005,9 @@ a.bar-list__name {
      stays still, the attempts too, and the tiles move only when the page itself was
      loaded (`lessons__tiles--enter`, rendered without HX-Request).
    - Only a page that opens waits (`--enter-delay`): what arrives later starts at once.
-   - Nothing that is the area under the pointer moves.
+   - What is under the pointer moves only by lifting (`lift`), and then a strip under it
+     fills the place it left, so the pointer does not fall off its edge and set it down
+     and up again.
    - `backwards`, not `both`: once done, an animation leaves nothing behind.
    Who prefers less motion gets none of it. */
 @media (prefers-reduced-motion: no-preference) {
@@ -4991,9 +5034,11 @@ a.bar-list__name {
     }
   }
 
-  /* As the page opens: its blocks without glass in them, and what is inside the glass. */
+  /* As the page opens: its blocks without glass in them, and what is inside the glass.
+     The day's plan comes up line by line; its buttons stand, one of them is glass. */
   :where(
-    .page > :not(.card, .empty-state, :has(.card, .empty-state, .tile)),
+    .page > :not(.card, .empty-state, :has(.card, .empty-state, .tile, .float-chip, .button--float)),
+    .hero > :not(.hero__actions),
     .task__top,
     .task__head,
     .task__work > .message,
@@ -5021,6 +5066,14 @@ a.bar-list__name {
 
   :where(.today, .review-columns) > :nth-child(2) {
     --enter-delay: 0.11s;
+  }
+
+  .hero > :nth-child(2) {
+    --enter-delay: 0.04s;
+  }
+
+  .hero > :nth-child(3) {
+    --enter-delay: 0.08s;
   }
 
   :where(.today, .review-columns) > :nth-child(3) {
@@ -5065,6 +5118,30 @@ a.bar-list__name {
     transform-box: view-box;
     transform-origin: 0 0;
     animation: grow 0.6s var(--ease-out) 0.12s backwards;
+  }
+
+  /* A card or a button on the world lifts a little under the pointer. The strip under it
+     keeps the pointer on it while it is up. */
+  .lift {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s,
+      box-shadow 0.15s,
+      translate 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .lift:hover {
+    translate: 0 -4px;
+  }
+
+  .lift:hover::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 4px;
   }
 
   /* The world lives (World), slowly and for ever, the way the drawing it comes from
@@ -5270,6 +5347,18 @@ a.bar-list__name {
     width: 100%;
     padding: 1.25rem var(--space-1) 2rem;
   }
+
+  .page--today {
+    min-height: 0;
+  }
+
+  .today-top {
+    gap: 2rem;
+  }
+
+  .hero__plan {
+    font-size: 2.25rem;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -5288,16 +5377,8 @@ a.bar-list__name {
     white-space: nowrap;
   }
 
-  .hero__text {
-    padding: 1.5rem 1.25rem 1.25rem;
-  }
-
   .hero__plan {
-    font-size: 1.5rem;
-  }
-
-  .hero__picture {
-    min-height: 11rem;
+    font-size: 1.75rem;
   }
 
   .today-card,

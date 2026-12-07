@@ -1,58 +1,57 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{# The first page: the day's plan, then the lesson to go on with, today's review and the
-   week so far. Context: stats (CourseStats), queue (ReviewQueue), lesson (the current
-   outline.LessonCard or none), due_topics (TopicStats due today), topics_shown, boxes,
-   coming (the nearest days of the review schedule, in words), learner (a name or ''). #}
+{# The first page: the day's plan written over the world, and at the foot of the window
+   the lesson to go on with, today's review and the week so far. Context: stats
+   (CourseStats), queue (ReviewQueue), lesson (the current outline.LessonCard or none),
+   due_topics (TopicStats due today), topics_shown, boxes, coming (the nearest days of the
+   review schedule, in words), learner (a name or ''). #}
 {% block title %}{{ W.NAV_TODAY }}{% endblock %}
+{% block main_class %} page--today{% endblock %}
 {% block content %}
 {% set course = stats.course %}
 {% set due = queue.items|length %}
 {# Every topic due today is named, also one whose tasks were attempted just now. #}
 {% set topics_due = queue.due if due else 0 %}
 {% set started = lesson is not none and (lesson.lesson.solved or lesson.attempted) %}
-<header class="page-head">
-  <p class="eyebrow">{{ P.weekday(stats.today) }}</p>
-  <h1>{{ W.NAV_TODAY }}</h1>
-</header>
+<div class="today-top">
+  <div class="float-chips">
+    <p class="float-chip"><span class="by-day">{{ m.icon('sun') }}</span><span class="by-dusk">{{ m.icon('moon') }}</span>{{ P.weekday(stats.today) }}</p>
+    <p class="float-chip" aria-hidden="true">{{ m.icon('compass') }}{{ W.WORLD_PLACE }} · <span class="by-day">день</span><span class="by-dusk">сумерки</span></p>
+  </div>
 
-{% if not course %}
-<div class="empty-state">
-  {{ m.cells_art('000000000') }}
-  <p><strong>Курсов пока нет.</strong></p>
-  <p class="muted">Импортируйте курс командой <code>uv run python -m clern.content import &lt;каталог&gt;</code>, например <code>examples/demo</code>.</p>
-</div>
-{% else %}
-<section class="card hero" aria-label="План на сегодня">
-  <div class="hero__text">
-    <div>
-      <p class="hero__hello">Привет{% if learner %}, {{ learner }}{% endif %}</p>
-      <h2 class="hero__plan">{{ W.today_plan(lesson.number if lesson else none, started, due) }}</h2>
-      <p class="hero__details">{{ W.today_details(lesson.left if lesson else none, started, topics_due) }}</p>
-    </div>
+  <header class="hero">
+    <p class="hero__hello">Привет{% if learner %}, {{ learner }}{% endif %}</p>
+    {% if course %}
+    <h1 class="hero__plan">{{ W.today_plan(lesson.number if lesson else none, started, due) }}</h1>
+    <p class="hero__details">{{ W.today_details(lesson.left if lesson else none, started, topics_due) }}</p>
+    {% else %}
+    <h1 class="hero__plan">Курсов пока нет</h1>
+    <p class="hero__details">Импортируйте курс командой <code>uv run python -m clern.content import &lt;каталог&gt;</code>, например <code>examples/demo</code>.</p>
+    {% endif %}
+    {% if course %}
     <div class="hero__actions">
       {% if lesson and lesson.next %}
-      <a class="button button--primary" href="/tasks/{{ lesson.next.id }}">{{ m.icon('play', 'icon--solid icon--small') }}{{ 'Продолжить урок' if started else 'Начать урок' }}</a>
+      <a class="button button--primary button--big lift" href="/tasks/{{ lesson.next.id }}">{{ m.icon('play', 'icon--solid icon--small') }}{{ 'Продолжить урок' if started else 'Начать урок' }}</a>
       {% endif %}
       {% if due %}
-      <a class="button{% if not lesson %} button--primary{% endif %}" href="/review">{{ m.icon('refresh') }}Повторение · {{ due }}</a>
+      <a class="button {{ 'button--float' if lesson else 'button--primary' }} button--big lift" href="/review">{{ m.icon('refresh') }}Повторение · {{ due }}</a>
       {% endif %}
       {% if not lesson and not due %}
-      <a class="button" href="/courses/{{ course.id }}">{{ m.icon('grid') }}Все уроки</a>
+      <a class="button button--float button--big lift" href="/courses/{{ course.id }}">{{ m.icon('grid') }}Все уроки</a>
       {% endif %}
     </div>
-    <p class="motto">{{ W.MOTTO[0] }}<span class="motto__star" aria-hidden="true">✦</span>{{ W.MOTTO[1] }}</p>
-  </div>
-  <div class="hero__picture"><img src="{{ picture() }}" alt="" width="600" height="340" draggable="false"></div>
-</section>
+    {% endif %}
+  </header>
+</div>
 
+{% if course %}
 <div class="today">
-  <section class="card today-card" aria-labelledby="today-lesson">
+  <section class="card today-card lift" aria-labelledby="today-lesson">
     {% if lesson %}
     <div class="today-card__head"><p class="today-card__label">{{ 'Продолжить урок' if started else 'Следующий урок' }}</p><span class="pill pill--accent">{{ W.LESSON_STATES.current }}</span></div>
     <h2 id="today-lesson" class="today-card__title"><a href="/courses/{{ course.id }}?lesson={{ lesson.lesson.id }}">Урок {{ lesson.number }}. {{ lesson.lesson.title }}</a></h2>
     <div class="today-card__progress">
-      <span class="cells today-card__cells" aria-hidden="true">{% for task in lesson.lesson.tasks %}<span class="cell cell--big cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
+      <span class="today-card__cells" aria-hidden="true">{% for task in lesson.lesson.tasks %}<span class="cell cell--big cell--{{ 'first' if task.first_try else task.status }}"></span>{% endfor %}</span>
       <span class="today-card__count">{{ lesson.lesson.solved }} из {{ lesson.lesson.tasks|length }} решено{% if lesson.attempted %}<br>{{ lesson.attempted }} с попытками{% endif %}</span>
     </div>
     {% if lesson.next %}
@@ -70,7 +69,7 @@
     {% endif %}
   </section>
 
-  <section class="card today-card" aria-labelledby="today-review">
+  <section class="card today-card lift" aria-labelledby="today-review">
     <div class="today-card__head"><p class="today-card__label">{{ W.NAV_REVIEW }}</p>{% if due %}<span class="today-card__note">{{ P.count(due, 'задача', 'задачи', 'задач') }}</span>{% endif %}</div>
     <h2 id="today-review" class="today-card__title">{{ W.topics_to_refresh(topics_due) }}</h2>
     {% if due %}
@@ -90,7 +89,7 @@
     {% endif %}
   </section>
 
-  <section class="card today-card" aria-labelledby="today-week">
+  <section class="card today-card lift" aria-labelledby="today-week">
     <p class="today-card__label">Эта неделя</p>
     <h2 id="today-week" class="today-card__streak"><span class="today-card__number">{{ week.streak }}</span> <span>{{ P.plural(week.streak, 'день', 'дня', 'дней') }} подряд</span></h2>
     <div aria-hidden="true">

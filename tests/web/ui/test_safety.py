@@ -477,7 +477,7 @@ async def test_security_headers_and_no_inline_code(
     # The markup of the first page, the lessons, the review and the profile is among them.
     everything = "".join(response.text for _, response in responses)
     markers = (
-        *("hero__picture", "topic-list", "week--big", "tile--current", "lesson-panel"),
+        *("float-chip", "topic-list", "week--big", "tile--current", "lesson-panel"),
         *("review-list", "review-notice", "review-line--promoted", "menu__count"),
         *("review-calendar", "heatmap__week", "activity__svg", "verdict-bars__svg"),
         *("profile__me", "avatar", "bar-list", "tabbed__panel--history", "line-tabs"),

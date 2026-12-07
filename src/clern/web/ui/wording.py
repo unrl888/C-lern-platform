@@ -126,7 +126,8 @@ NAV_TODAY: Final = "Сегодня"
 NAV_LESSONS: Final = "Уроки"
 NAV_STATS: Final = "Профиль"
 
-MOTTO: Final = ("учись быстро", "помни долго")
+# The valley behind the pages (the World section of app.css): its name on the first page.
+WORLD_PLACE: Final = "Долина Арок"
 
 _SPELLED: Final = (
     "одну",

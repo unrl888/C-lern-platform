@@ -135,7 +135,7 @@ async def test_the_first_page_is_the_plan_for_today(
     found = await page(client, "/")
     assert menu(found) == ["/", "/courses", "/review", "/stats"]
     assert found.find("a", class_="menu__link", href="/", aria_current="page")
-    assert any("img/dusk.svg" in image.attrs["src"] for image in found.find("img"))
+    assert found.find("p", class_="float-chip")  # the date, over the valley
     # Nothing attempted: the first lesson is to be started with its first task.
     assert "Привет" in found.text
     assert "Начать урок 1" in found.text

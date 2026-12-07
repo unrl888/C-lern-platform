@@ -80,12 +80,10 @@ async def test_the_pages_show_a_picture_of_ones_own(
         profile = await page(client, "/stats")
         task = await page(client, f"/tasks/{seeded[FORMAT]}")
         response = await client.get(found.url)
-    # In the day's plan and on the learner's card; behind the pages is the valley.
-    for shown in (today, profile):
-        images = shown.find("img")
-        assert [image.attrs["src"] for image in images] == [found.url]
-        assert all(image.attrs["draggable"] == "false" for image in images)
-        assert all(image.attrs["alt"] == "" for image in images)
+    # On the learner's card; the day's plan is written over the valley.
+    (image,) = profile.find("img")
+    assert image.attrs == {"src": found.url, "alt": "", "draggable": "false"}
+    assert not today.find("img")
     assert not task.find("img")
     assert response.status_code == 200
     assert response.content == JPEG
@@ -100,9 +98,9 @@ async def test_without_a_picture_of_ones_own_the_drawn_one(
 ) -> None:
     for setting in (None, tmp_path / "missing.jpg"):
         async with start(picture=setting) as client:
-            today = await page(client, "/")
+            profile = await page(client, "/stats")
             response = await client.get("/picture")
-        sources = [image.attrs["src"] for image in today.find("img")]
+        sources = [image.attrs["src"] for image in profile.find("img")]
         assert len(sources) == 1
         assert all(source.startswith("/static/img/dusk.svg?v=") for source in sources)
         assert response.status_code == 404
