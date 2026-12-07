@@ -1,5 +1,6 @@
 """The sandbox engines, driven through fake `colima` and `docker` commands."""
 
+import os
 import stat
 from pathlib import Path
 
@@ -66,6 +67,9 @@ class Fakes:
         monkeypatch.setenv("FAKE_STATE", str(self.state))
         monkeypatch.delenv("DOCKER_HOST", raising=False)
         monkeypatch.delenv("COLIMA_HOME", raising=False)
+        # The tests may themselves run under the application (`clern.desktop exec`).
+        for name in [name for name in os.environ if name.startswith("CLERN_DESKTOP_")]:
+            monkeypatch.delenv(name)
 
     def install(self, name: str, script: str) -> None:
         path = self.bin / name
