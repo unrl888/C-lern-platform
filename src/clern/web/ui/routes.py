@@ -63,8 +63,9 @@ INT8_MAX: Final = 2**63 - 1
 RECENT_ATTEMPTS: Final = 5
 HISTORY_PAGE: Final = 30
 POLL_WAIT_S: Final = 25
-IMMUTABLE: Final = "private, max-age=31536000, immutable"
 """How long one request of the result fragment waits for a submission to finish."""
+IMMUTABLE: Final = "private, max-age=31536000, immutable"
+"""`Cache-Control` of an image under an address with its version."""
 ATTEMPTS_EVENT: Final = "clern-attempts-changed"
 """Sent in `HX-Trigger` when the task's list of attempts changed."""
 SOLVED_EVENT: Final = "clern-task-solved"
