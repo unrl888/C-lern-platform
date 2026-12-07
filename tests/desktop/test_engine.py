@@ -1,6 +1,7 @@
 """The sandbox engines, driven through fake `colima` and `docker` commands."""
 
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -62,7 +63,15 @@ class Fakes:
         self.log.touch()
         self.install("docker", FAKE_DOCKER)
         self.install("colima", FAKE_COLIMA)
-        monkeypatch.setenv("PATH", f"{self.bin}:/usr/bin:/bin")
+        # The fakes need a few tools, but the system's directories may hold a real `docker`
+        # (they do on CI): the search path gets links to those tools and nothing else.
+        tools = root / "tools"
+        tools.mkdir()
+        for tool in ("cat", "sed", "touch", "rm"):
+            found = shutil.which(tool)
+            assert found is not None, tool
+            (tools / tool).symlink_to(found)
+        monkeypatch.setenv("PATH", f"{self.bin}:{tools}")
         monkeypatch.setenv("FAKE_LOG", str(self.log))
         monkeypatch.setenv("FAKE_STATE", str(self.state))
         monkeypatch.delenv("DOCKER_HOST", raising=False)
