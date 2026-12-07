@@ -165,6 +165,30 @@ def test_every_pane_of_glass_is_known() -> None:
             assert own_classes(subject) & GLASS, (rule.selector, subject)
 
 
+def test_the_menu_beside_the_page_is_frosted_once() -> None:
+    """A live blur as tall as the window over the valley's twinkling fireflies WebKit
+    redraws in strips that flicker. Beside the page the menu blurs nothing: it lays the
+    valley blurred by tools/world where the valley is, by the stage's own numbers. Only
+    the bar over the page of a narrow window, which goes up with the page, blurs live."""
+    beside = [
+        rule
+        for rule in rules(CSS)
+        if any("sidebar" in own_classes(subject) for subject in subjects(rule.selector))
+        and not any("max-width" in at for at in rule.at_rules)
+    ]
+    for rule in beside:
+        assert not re.search(r"(?:^|;)\s*backdrop-filter\s*:", rule.body), rule.selector
+    glass = " ".join(rule.body for rule in beside)
+    assert "day-glass.webp" in glass
+    assert "dusk-glass.webp" in glass
+    (stage,) = [
+        rule.body for rule in rules(CSS) if rule.selector == ".world__stage" and not rule.at_rules
+    ]
+    for place in ("--world-left", "--world-top", "--world-width", "--world-height"):
+        assert f"var({place})" in stage
+        assert f"var({place})" in glass
+
+
 def test_who_prefers_less_motion_gets_none() -> None:
     animated = [rule for rule in rules(CSS) if animation(rule)]
     assert len(animated) > 5

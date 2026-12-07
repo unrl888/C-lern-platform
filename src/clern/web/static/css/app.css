@@ -489,7 +489,15 @@ pre {
 
    The stage keeps the proportions of the drawing, 1440 × 900, and covers the window: as
    wide as the window or as tall, whichever is more, cut evenly at the edges. Everything on
-   it is placed in percent of it. */
+   it is placed in percent of it. The menu's frosted glass (Layout) is laid by the same
+   numbers. */
+:root {
+  --world-width: max(100vw, 160vh);
+  --world-height: max(62.5vw, 100vh);
+  --world-left: min(0px, 50vw - 80vh);
+  --world-top: min(0px, 50vh - 31.25vw);
+}
+
 .world {
   position: fixed;
   inset: 0;
@@ -500,10 +508,10 @@ pre {
 
 .world__stage {
   position: absolute;
-  left: calc(50% - max(50vw, 80vh));
-  top: calc(50% - max(31.25vw, 50vh));
-  width: max(100vw, 160vh);
-  height: max(62.5vw, 100vh);
+  left: var(--world-left);
+  top: var(--world-top);
+  width: var(--world-width);
+  height: var(--world-height);
   background: url("../img/world/day.webp") 0 0 / 100% 100% no-repeat;
 }
 
@@ -746,10 +754,24 @@ img {
   overflow-y: auto;
   border: 1px solid var(--glass-menu-edge);
   border-radius: 28px;
-  background: var(--glass-menu);
+  /* Frosted once, not live: under the tint lies the valley as the blur would make it,
+     baked by tools/world and laid where the valley is (the menu stands in the window's
+     corner, a frame away from each edge). A live blur as tall as the window over the
+     valley's fireflies WebKit redraws in strips, and they flicker. */
+  background:
+    linear-gradient(var(--glass-menu), var(--glass-menu)),
+    url("../img/world/day-glass.webp") calc(var(--world-left) - var(--frame))
+      calc(var(--world-top) - var(--frame)) / var(--world-width) var(--world-height) no-repeat;
+  background-origin: border-box;
   box-shadow: var(--shadow-menu);
-  -webkit-backdrop-filter: var(--blur-menu);
-  backdrop-filter: var(--blur-menu);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sidebar {
+    background-image:
+      linear-gradient(var(--glass-menu), var(--glass-menu)),
+      url("../img/world/dusk-glass.webp");
+  }
 }
 
 .brand {
@@ -5308,6 +5330,10 @@ a.bar-list__name {
     padding: var(--space-2) var(--space-3);
     border-radius: 22px;
     overflow: visible;
+    /* The bar goes up with the page and the valley stays: here the glass blurs live. */
+    background: var(--glass-menu);
+    -webkit-backdrop-filter: var(--blur-menu);
+    backdrop-filter: var(--blur-menu);
   }
 
   .brand,
