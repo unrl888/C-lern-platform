@@ -31,6 +31,7 @@ def test_defaults_are_safe_for_local_development() -> None:
     assert settings.log_level == "INFO"
     assert settings.log_json is False
     assert settings.content_dir == Path("content")
+    assert settings.learner_name == ""
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,6 +42,7 @@ def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLERN_DATABASE_URL", "postgresql+asyncpg://u:p@db:5432/x")
     monkeypatch.setenv("CLERN_LOG_LEVEL", "warning")
     monkeypatch.setenv("CLERN_CONTENT_DIR", "/srv/content")
+    monkeypatch.setenv("CLERN_LEARNER_NAME", "  Алекс ")
 
     settings = Settings()
 
@@ -51,6 +53,7 @@ def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.database_url == "postgresql+asyncpg://u:p@db:5432/x"
     assert settings.log_level == "WARNING"
     assert settings.content_dir == Path("/srv/content")
+    assert settings.learner_name == "Алекс"
 
 
 @pytest.mark.parametrize(
@@ -84,7 +87,12 @@ def test_reads_dotenv_and_environment_wins(monkeypatch: pytest.MonkeyPatch, tmp_
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("CLERN_ENV", "staging"), ("CLERN_PORT", "0"), ("CLERN_LOG_LEVEL", "LOUD")],
+    [
+        ("CLERN_ENV", "staging"),
+        ("CLERN_PORT", "0"),
+        ("CLERN_LOG_LEVEL", "LOUD"),
+        ("CLERN_LEARNER_NAME", "a" * 61),
+    ],
 )
 def test_rejects_invalid_values(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
     monkeypatch.setenv(name, value)

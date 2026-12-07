@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     """IANA name of the learner's time zone (`Europe/Berlin`): study days, and with them the
     review schedule and the statistics, follow its calendar. Unset or empty: the system's
     local zone."""
+    learner_name: str = Field(default="", max_length=60)
+    """How the interface addresses the learner (`Привет, Алекс`). Empty: by no name."""
 
     # -- submissions, the JSON API and the runner ---------------------------------------
     queue_limit: int = Field(default=5, ge=1)
@@ -92,6 +94,11 @@ class Settings(BaseSettings):
     @classmethod
     def _upper_log_level(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("learner_name", mode="before")
+    @classmethod
+    def _trimmed_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("timezone", mode="before")
     @classmethod
