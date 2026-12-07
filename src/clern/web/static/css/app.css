@@ -4645,6 +4645,31 @@ a.bar-list__name {
   justify-content: center;
 }
 
+/* -- Wide screens ------------------------------------------------------------------- */
+
+/* A big monitor gets a bigger interface and wider pages, so that a maximized window is
+   not a narrow column in an empty field. Sizes are in rem: the root size scales them all.
+   (In a media query rem is the browser's 16 px, whatever the root size.) */
+@media (min-width: 120rem) {
+  html {
+    font-size: 106.25%;
+  }
+}
+
+@media (min-width: 150rem) {
+  html {
+    font-size: 112.5%;
+  }
+
+  .page:not(.page--read, .page--task) {
+    max-width: 112rem;
+  }
+
+  .page--task {
+    max-width: 132rem;
+  }
+}
+
 /* -- Small screens ------------------------------------------------------------------ */
 
 /* A narrow window: the menu lies down on top of the page. */
