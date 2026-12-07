@@ -1,6 +1,6 @@
 """The statistics of a course on the real schema, from a small history made with the real
 actions: answers, judged code, a compile error, a hint, a look at a solution, ratings,
-and an earlier day. Also which course is shown."""
+and an earlier day. Also which course is shown, and the week over every course."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from clern.runner import Worker
 from clern.services import CodeInput, RatingInput
 from clern.services.days import study_day
 from clern.services.errors import NotFound
-from clern.services.stats import ACTIVITY_DAYS, course_stats
+from clern.services.stats import ACTIVITY_DAYS, course_stats, study_week
 
 from .support import (
     BINARY,
@@ -72,6 +72,7 @@ async def test_nothing_attempted(session_factory: Factory, seeded: Seeded) -> No
     assert found.course is not None
     assert found.course.id == seeded.course_id
     assert not found.attempted
+    assert found.started_on is None
     assert (found.tiles.solved, found.tiles.tasks, found.tiles.lessons) == (0, 12, 3)
     assert len(found.activity) == ACTIVITY_DAYS
     assert found.verdicts == found.recent == []
@@ -81,6 +82,7 @@ async def test_nothing_attempted(session_factory: Factory, seeded: Seeded) -> No
 async def test_no_courses(session_factory: Factory) -> None:
     found = await stats(session_factory)
     assert (found.course, found.courses, found.attempted) == (None, [], False)
+    assert found.started_on is None
     with pytest.raises(NotFound):
         await stats(session_factory, 1)
 
@@ -117,6 +119,7 @@ async def test_a_small_history(
 
     assert found.attempted
     assert found.today == today()
+    assert found.started_on == today() - timedelta(days=1)
     assert found.tiles.model_dump() == {
         "solved": 3,
         "tasks": 12,
@@ -167,6 +170,36 @@ async def test_a_small_history(
         (rsum, "WA"),
     ]
     assert [r.attempt for r in found.recent[:2]] == [1, 2]  # the compile error was №1
+
+
+async def test_the_week_counts_every_course(
+    session_factory: Factory, seeded: Seeded, tmp_path: Path
+) -> None:
+    async with session_factory() as session:
+        week = await study_week(session, zone=ZONE)
+    assert (week.today, week.streak) == (today(), 0)
+    assert [day.day.weekday() for day in week.days] == list(range(7))
+    assert all(day.ok == day.not_ok == 0 for day in week.days)
+
+    other = await seed_second_course(session_factory, tmp_path)
+    async with session_factory() as session:
+        other_task = await session.scalar(
+            select(db.Task.id)
+            .join(db.Lesson, db.Lesson.id == db.Task.lesson_id)
+            .where(db.Lesson.course_id == other)
+            .limit(1)
+        )
+    assert other_task is not None
+    await answer(session_factory, seeded[FORMAT], ChoiceAnswer(option=0))
+    await answer(session_factory, seeded[RECURSIVE_SUM], ShortAnswer(text="9"))
+    await record_solve(session_factory, other_task, hours_ago=1)
+
+    async with session_factory() as session:
+        week = await study_week(session, zone=ZONE)
+    now = week.days[today().weekday()]
+    assert (now.day, now.ok, now.not_ok) == (today(), 2, 1)
+    assert sum(day.ok + day.not_ok for day in week.days) == 3
+    assert week.streak == 1
 
 
 async def test_which_course(session_factory: Factory, seeded: Seeded, tmp_path: Path) -> None:

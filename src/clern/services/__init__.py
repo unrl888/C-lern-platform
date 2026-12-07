@@ -54,7 +54,7 @@ from clern.services.review import (
     review_queue,
     task_review,
 )
-from clern.services.stats import CourseStats, course_stats
+from clern.services.stats import CourseStats, StudyWeek, course_stats, study_week
 from clern.services.views import RatingView, TaskView
 
 __all__ = [
@@ -81,6 +81,7 @@ __all__ = [
     "RunInput",
     "ServiceError",
     "SolutionView",
+    "StudyWeek",
     "SubmissionSummary",
     "SubmissionView",
     "TaskReview",
@@ -97,6 +98,7 @@ __all__ = [
     "reveal_solution",
     "review_queue",
     "run_custom",
+    "study_week",
     "submit",
     "task_history",
     "task_review",

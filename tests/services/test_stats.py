@@ -1,6 +1,6 @@
 """The arithmetic of the statistics page, on plain rows: first tries and attempts until
-solved, activity by study day, verdicts, lessons, topics (weakest first), task types, the
-latest attempts and the tiles."""
+solved, activity by study day, the current week, verdicts, lessons, topics (weakest
+first), task types, the latest attempts and the tiles."""
 
 import itertools
 from datetime import UTC, date, datetime, timedelta
@@ -21,6 +21,7 @@ from clern.services.stats import (
     build_topics,
     build_types,
     build_verdicts,
+    build_week,
     solving,
 )
 
@@ -132,6 +133,41 @@ def test_no_activity_is_a_row_of_empty_days() -> None:
     days = build_activity([], TODAY, BERLIN)
     assert len(days) == ACTIVITY_DAYS
     assert all(day.ok == day.not_ok == 0 for day in days)
+
+
+def test_the_week_runs_from_monday_by_study_day() -> None:
+    monday = date(2026, 11, 30)  # TODAY is the Saturday of that week
+    berlin = datetime(2026, 12, 5, 3, 30, tzinfo=BERLIN)  # still the 4th
+    week = build_week(
+        [
+            (NOON, "OK"),
+            (NOON, "WA"),
+            (berlin, "RE"),
+            (NOON - timedelta(days=2), "OK"),  # Thursday
+            (NOON - timedelta(days=7), "OK"),  # the Saturday before: another week
+        ],
+        TODAY,
+        BERLIN,
+    )
+    assert week.today == TODAY
+    assert [day.day for day in week.days] == [monday + timedelta(days=n) for n in range(7)]
+    assert [(day.ok, day.not_ok) for day in week.days] == [
+        (0, 0),
+        (0, 0),
+        (0, 0),
+        (1, 0),
+        (0, 1),
+        (1, 1),
+        (0, 0),  # Sunday is still ahead
+    ]
+    assert week.streak == 3  # Thursday to Saturday; the week before is not next to them
+
+
+def test_an_empty_week() -> None:
+    week = build_week([], TODAY, BERLIN)
+    assert len(week.days) == 7
+    assert all(day.ok == day.not_ok == 0 for day in week.days)
+    assert week.streak == 0
 
 
 # --------------------------------------------------------------------------------------

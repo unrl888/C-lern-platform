@@ -36,7 +36,7 @@ from clern.services.clock import database_now
 from clern.services.days import Zone, streak, study_day
 from clern.services.errors import NotFound
 from clern.services.progress import lesson_closed
-from clern.services.review import ATTEMPT_KINDS, read_queue
+from clern.services.review import ATTEMPT_KINDS, judged, read_queue
 
 ACTIVITY_DAYS: Final = 26 * 7
 """The activity charts cover this many study days, today included."""
@@ -139,6 +139,8 @@ class CourseStats(_Model):
     courses: list[CourseChoice]
     attempted: bool
     """Any attempt in the course at all; without one there is nothing to show."""
+    started_on: date | None
+    """The study day of the course's first judged attempt."""
     tiles: Tiles
     activity: list[ActivityDay]
     """`ACTIVITY_DAYS` study days, oldest first, ending today; days without attempts too."""
@@ -152,6 +154,16 @@ class CourseStats(_Model):
     """Task types of the course, most tasks first."""
     recent: list[RecentAttempt]
     """The latest `RECENT_ATTEMPTS` judged attempts, newest first."""
+
+
+class StudyWeek(_Model):
+    """The current week over every course: what the menu shows on each page."""
+
+    today: date
+    days: list[ActivityDay]
+    """The seven days of the current week, Monday first; those still ahead are empty."""
+    streak: int
+    """Consecutive study days with a judged attempt, up to today (or yesterday)."""
 
 
 # --------------------------------------------------------------------------------------
@@ -247,6 +259,23 @@ def build_activity(
         ActivityDay(day=day, ok=ok[day], not_ok=not_ok[day])
         for day in (first + timedelta(days=offset) for offset in range(days))
     ]
+
+
+def build_week(attempts: Iterable[tuple[datetime, str]], today: date, zone: Zone) -> StudyWeek:
+    """From judged attempts, each the moment it was made and its verdict."""
+    monday = today - timedelta(days=today.weekday())
+    ok: Counter[date] = Counter()
+    not_ok: Counter[date] = Counter()
+    for moment, verdict in attempts:
+        (ok if verdict == Verdict.OK else not_ok)[study_day(moment, zone)] += 1
+    return StudyWeek(
+        today=today,
+        days=[
+            ActivityDay(day=day, ok=ok[day], not_ok=not_ok[day])
+            for day in (monday + timedelta(days=offset) for offset in range(7))
+        ],
+        streak=streak(ok.keys() | not_ok.keys(), today),
+    )
 
 
 def build_verdicts(attempts: Iterable[AttemptRow]) -> list[VerdictCount]:
@@ -564,6 +593,7 @@ async def course_stats(
                 course=None,
                 courses=[],
                 attempted=False,
+                started_on=None,
                 tiles=_empty_tiles(),
                 activity=[],
                 verdicts=[],
@@ -585,6 +615,9 @@ async def course_stats(
         course=course,
         courses=courses,
         attempted=bool(attempts),
+        started_on=min(
+            (study_day(row.created_at, zone) for row in attempts if row.judged), default=None
+        ),
         tiles=build_tiles(
             lessons=lesson_stats,
             tasks=tasks,
@@ -601,3 +634,14 @@ async def course_stats(
         types=build_types(tasks, solved),
         recent=build_recent(attempts),
     )
+
+
+async def study_week(session: AsyncSession, *, zone: Zone) -> StudyWeek:
+    """The current week of study days and the streak, over every course."""
+    async with session.begin():
+        today = study_day(await database_now(session), zone)
+        rows = await session.execute(
+            select(db.Submission.created_at, db.Submission.verdict).where(judged())
+        )
+        attempts = [(row.created_at, str(row.verdict)) for row in rows]
+    return build_week(attempts, today, zone)
