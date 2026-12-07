@@ -202,6 +202,11 @@ async def served_until_standard_input_ended(
     assert stdout.strip() == f"127.0.0.1:{environment['CLERN_DESKTOP_POSTGRES_PORT']}/clern"
     assert await asyncio.to_thread(answers, f"{state.url}readyz") == 200
 
+    # Restoring would cut the running application off from its database: refused.
+    code, _, stderr = await finished(await desktop(environment, "restore", "any.dump"))
+    assert code == 1
+    assert "close the application" in stderr
+
     assert supervisor.stdin is not None
     supervisor.stdin.close()  # the window has gone
     seen = [state.phase]
@@ -232,3 +237,10 @@ async def test_exec_alone_starts_the_database_and_stops_it_afterwards(
     assert dump.parent == Path(environment["CLERN_DESKTOP_HOME"]) / "backups"
     assert size_of(dump) > 0
     assert not cluster_runs(environment)
+
+    code, stdout, _ = await finished(await desktop(environment, "restore", str(dump)))
+    assert code == 0
+    assert stdout.startswith(f"restored {dump}; what the database held before: ")
+    assert not cluster_runs(environment)
+    code, _, stderr = await finished(await desktop(environment, "restore", "missing.dump"))
+    assert (code, "no such file" in stderr) == (1, True)

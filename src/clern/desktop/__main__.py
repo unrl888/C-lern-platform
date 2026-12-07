@@ -5,6 +5,7 @@
     status                     what a running supervisor last reported
     stop                       ask a running supervisor to stop, and wait for it
     backup                     dump the database now
+    restore FILE               replace the database with a dump (application closed)
 
 `run` is what the window starts. `exec` is for everything else that needs the same
 database: importing a course, reading the learner's feedback, running the tests.
@@ -18,6 +19,7 @@ import os
 import signal
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO
 
 from clern.config import get_settings
@@ -311,6 +313,12 @@ async def stop_running(settings: DesktopSettings) -> int:
     return 0
 
 
+async def dump_now(postgres: Postgres, settings: DesktopSettings) -> Path | None:
+    # An interval of nothing makes a dump due whatever the age of the last one.
+    always = settings.model_copy(update={"backup_interval_h": 0.0})
+    return await backup_if_due(postgres, settings.paths, always)
+
+
 async def backup_now(settings: DesktopSettings, out: TextIO) -> int:
     paths = settings.paths
     paths.ensure()
@@ -319,17 +327,44 @@ async def backup_now(settings: DesktopSettings, out: TextIO) -> int:
     postgres = Postgres(paths, settings)
     try:
         await postgres.start()
-        # An interval of nothing makes a dump due whatever the age of the last one.
-        made = await backup_if_due(
-            postgres, paths, settings.model_copy(update={"backup_interval_h": 0.0})
-        )
-        print(made, file=out)
+        print(await dump_now(postgres, settings), file=out)
         return 0
     finally:
         if users.leaving_last():
             with contextlib.suppress(Exception):
                 await postgres.stop()
         users.done()
+
+
+async def restore(settings: DesktopSettings, out: TextIO, source: Path) -> int:
+    """Replace the database with `source`, keeping a dump of what it held before."""
+    paths = settings.paths
+    paths.ensure()
+    only_one = FileLock(paths.supervisor_lock)
+    if not only_one.try_acquire():
+        # The web server and the runner would be cut off in the middle of their work.
+        print("clern.desktop: close the application before restoring", file=sys.stderr)
+        return 1
+    users = Users(paths)
+    try:
+        if not await asyncio.to_thread(source.is_file):
+            print(f"clern.desktop: no such file: {source}", file=sys.stderr)
+            return 1
+        await users.join()
+        postgres = Postgres(paths, settings)
+        try:
+            await postgres.start()
+            previous = await dump_now(postgres, settings)
+            await postgres.restore(source)
+            print(f"restored {source}; what the database held before: {previous}", file=out)
+            return 0
+        finally:
+            if users.leaving_last():
+                with contextlib.suppress(Exception):
+                    await postgres.stop()
+    finally:
+        users.done()
+        only_one.release()
 
 
 def parser() -> argparse.ArgumentParser:
@@ -349,6 +384,8 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="what a running supervisor last reported")
     commands.add_parser("stop", help="ask a running supervisor to stop")
     commands.add_parser("backup", help="dump the database now")
+    restore_command = commands.add_parser("restore", help="replace the database with a dump")
+    restore_command.add_argument("file", type=Path, help="a dump from the backups folder")
     return root
 
 
@@ -371,6 +408,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return status(settings, out)
     if arguments.command == "stop":
         return asyncio.run(stop_running(settings))
+    if arguments.command == "restore":
+        return asyncio.run(restore(settings, out, arguments.file))
     return asyncio.run(backup_now(settings, out))
 
 
